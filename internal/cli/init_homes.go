@@ -7,10 +7,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/home/run"
@@ -20,9 +20,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/setup"
 )
 
-// Where things go is chosen by a person, for each kind of item. init looks at what the
-// project uses, advises, and records what was said: at a terminal in a short dialogue, and
-// everywhere else through flags. It never waits for an answer that nobody can give, and what
+// Where things go is chosen by a person, for each kind of item. init records what was said: at a
+// terminal it asks one question for each group of kinds, and everywhere else flags say it. It never waits for an answer that nobody can give, and what
 // nobody chose stays undecided in the rules file.
 
 // initChoices reads the flags that answer where things go. --home speaks of one kind and
@@ -89,16 +88,15 @@ func initOpen(r *rules.Rules, choices []rules.Choice) []string {
 }
 
 // initHomes settles where things go before anything is written: from the flags, and at a
-// terminal from the person. The report says what was found and advised for the kinds that
-// the flags leave open.
-func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rules.Choice, askFirst []string, _ advise.Report, _ error) {
+// terminal from the person.
+func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rules.Choice, askFirst []string, _ error) {
 	r, err := initRules(c.Dir)
 	if err != nil {
 		if len(choices) == 0 {
 			// The commands that need the file say what is wrong with it.
-			return nil, nil, advise.Report{}, nil
+			return nil, nil, nil
 		}
-		return nil, nil, advise.Report{}, err
+		return nil, nil, err
 	}
 	for _, choice := range choices {
 		if _, ok := r.Kind(choice.Kind); !ok {
@@ -108,37 +106,26 @@ func initHomes(c *Context, cfg *project.Config, choices []rules.Choice) (_ []rul
 				}
 			}
 			if !ok {
-				return nil, nil, advise.Report{}, r.NotAKind(choice.Kind)
+				return nil, nil, r.NotAKind(choice.Kind)
 			}
 		}
 	}
-	// What was put off is advised on and not asked about once more.
-	var chosen []rules.Choice
-	for _, choice := range choices {
-		if choice.Home != "" {
-			chosen = append(chosen, choice)
-		}
-	}
-	without := initOpen(r, chosen)
-	if len(without) == 0 {
-		return choices, nil, advise.Report{}, nil
-	}
-	report := advise.Look(c.Dir, advise.Seen{Remotes: project.GitRemotes(c.Dir)}, without)
 	open := initOpen(r, choices)
-	if len(open) > 0 && !c.JSON && cfg.Meta.Kind == api.KindPerson && c.app.interactive() {
-		in := newInitLines(c.Context(), c.Stdin)
-		said, err := initDialogue(c, in, r, report, open)
-		if err != nil {
-			return nil, nil, report, err
-		}
-		choices = append(choices, said...)
-		if len(said) > 0 && len(r.AsksFirst()) == 0 && !c.Has("ask-first") {
-			if askFirst, err = initAskDialogue(c, in, r); err != nil {
-				return nil, nil, report, err
-			}
+	if len(open) == 0 || c.JSON || cfg.Meta.Kind != api.KindPerson || !c.app.interactive() {
+		return choices, nil, nil
+	}
+	in := newInitLines(c.Context(), c.Stdin)
+	said, err := initDialogue(c, in, open)
+	if err != nil {
+		return nil, nil, err
+	}
+	choices = append(choices, said...)
+	if len(said) > 0 && len(r.AsksFirst()) == 0 && !c.Has("ask-first") {
+		if askFirst, err = initAskDialogue(c, in, r); err != nil {
+			return nil, nil, err
 		}
 	}
-	return choices, askFirst, report, nil
+	return choices, askFirst, nil
 }
 
 // initAskFirst reads the flag that says which kinds a person wants to be asked about.
@@ -281,203 +268,68 @@ func (l *initLines) next() (string, error) {
 // initTries is how often a question is put before the choice is left for later.
 const initTries = 3
 
-// initDialogue shows what was found and advised, and asks. Enter always means later: nothing
-// is chosen by saying nothing.
-func initDialogue(c *Context, in *initLines, r *rules.Rules, report advise.Report, open []string) ([]rules.Choice, error) {
+// initDialogue asks where things live, one question for each group of kinds. Enter means later:
+// nothing is chosen by saying nothing.
+func initDialogue(c *Context, in *initLines, open []string) ([]rules.Choice, error) {
 	say := func(format string, args ...any) { fmt.Fprintf(c.Stderr, format, args...) }
-	say("%s", initReportText(report))
-	advised := map[string]rules.Choice{}
-	for _, a := range report.Advice {
-		advised[a.Kind] = a.Choice
-	}
-	isOpen := map[string]bool{}
-	for _, kind := range open {
-		isOpen[kind] = true
-	}
-
-	say("Where should things go? Nothing is recorded until you choose.\n")
-	if len(advised) > 0 {
-		say("  a  accept all of the advice\n")
-	}
-	say("  g  choose by group\n  k  choose for each kind\n  l  decide later (or press Enter)\n")
-	how := ""
-	for try := 0; how == "" && try < initTries; try++ {
-		say("> ")
-		line, err := in.next()
-		if err == errNoAnswer {
-			return nil, nil
-		} else if err != nil {
-			return nil, err
-		}
-		switch strings.ToLower(line) {
-		case "a", "accept":
-			if len(advised) > 0 {
-				how = "a"
-			}
-		case "g", "group":
-			how = "g"
-		case "k", "kind":
-			how = "k"
-		case "", "l", "later":
-			return nil, nil
-		}
-		if how == "" {
-			say("Type one of the letters above.\n")
-		}
-	}
+	say("%s.\nPress Enter to decide later.\n", rules.HomeWords())
 	var out []rules.Choice
-	switch how {
-	case "":
-		return nil, nil
-	case "a":
-		for _, kind := range open {
-			if choice, ok := advised[kind]; ok {
-				out = append(out, choice)
-			}
-		}
-		return out, nil
-	}
-
-	say("%s.\nType a to take the advice, or press Enter to decide later.\n", rules.HomeWords())
-	// ask puts one question about some kinds; read turns a line into their homes.
-	ask := func(kinds []string, words string, read func(string) ([]rules.Choice, *api.Error)) error {
-		for try := 0; try < initTries; try++ {
-			say("%s > ", words)
-			line, err := in.next()
-			if err != nil {
-				return err
-			}
-			var got []rules.Choice
-			switch strings.ToLower(line) {
-			case "":
-				return nil
-			case "a", "advice":
-				for _, kind := range kinds {
-					if choice, ok := advised[kind]; ok {
-						got = append(got, choice)
-					}
-				}
-			default:
-				var bad *api.Error
-				if got, bad = read(line); bad != nil {
-					say("%s\n", bad.Message)
-					for _, hint := range bad.Hints {
-						say("  %s\n", hint)
-					}
-					continue
-				}
-			}
-			for _, choice := range got {
-				if isOpen[choice.Kind] {
-					out = append(out, choice)
-				}
-			}
-			return nil
-		}
-		return nil
-	}
 	done := map[string]bool{}
 	for _, kind := range open {
 		if done[kind] {
 			continue
 		}
-		var err error
 		t := rules.TopicOf(kind)
-		if how == "g" && t.Flag != "" {
-			for _, k := range t.Kinds {
-				done[k] = true
-			}
-			err = ask(t.Kinds, t.Words, t.Choices)
-		} else {
-			k, _ := r.Kind(kind)
-			words := kind
-			if k.Is != "" {
-				words += " (" + flat(rules.Shown(k.Is)) + ")"
-			}
-			err = ask([]string{kind}, words, func(line string) ([]rules.Choice, *api.Error) {
-				choice, bad := rules.ParseChoice("the answer", kind, line)
-				return []rules.Choice{choice}, bad
-			})
+		for _, k := range t.Kinds {
+			done[k] = true
 		}
-		if err == errNoAnswer {
-			return out, nil
-		} else if err != nil {
-			return nil, err
+		for try := 0; try < initTries; try++ {
+			say("%s\n> ", t.Question())
+			line, err := in.next()
+			if err == errNoAnswer {
+				return out, nil
+			} else if err != nil {
+				return nil, err
+			}
+			if line == "" {
+				break
+			}
+			got, bad := t.Choices(line)
+			if bad != nil {
+				say("%s\n", bad.Message)
+				for _, hint := range bad.Hints {
+					say("  %s\n", hint)
+				}
+				continue
+			}
+			for _, choice := range got {
+				if slices.Contains(open, choice.Kind) {
+					out = append(out, choice)
+				}
+			}
+			break
 		}
 	}
 	return out, nil
 }
 
-// initReportText is what was found and what is advised.
-func initReportText(r advise.Report) string {
-	var b strings.Builder
-	var found []string
-	for _, f := range r.Found {
-		what := f.What
-		if f.Where != "" {
-			what += " in " + f.Where
-		}
-		found = append(found, what)
-	}
-	if len(found) == 0 {
-		found = []string{"nothing that says where things go"}
-	}
-	b.WriteString("What this project uses, by its files: " + strings.Join(found, "; ") + "\n")
-	if len(r.Advice) == 0 {
-		return b.String()
-	}
-	b.WriteString("Advice, by what each kind needs and what each home offers:\n")
-	var t table
-	for _, a := range r.Advice {
-		t.add(a.Kind, a.Home, a.Fit+" fit: "+a.Why)
-	}
-	b.WriteString(loopIndent(t.String(), "  "))
-	return b.String()
-}
-
 // initHomesResult says where things go after the run: the kinds that were chosen in it, and
-// the ones that nobody has chosen a home for, with the advice. It is nil where there is
-// neither.
-func initHomesResult(c *Context, choices []rules.Choice, report advise.Report) *api.InitHomes {
+// the ones that nobody has chosen a home for. It is nil where there is neither.
+func initHomesResult(c *Context, choices []rules.Choice) *api.InitHomes {
 	r, err := rules.Load(c.Dir)
 	if err != nil {
 		return nil
 	}
 	var out api.InitHomes
 	for _, choice := range choices {
-		k, ok := r.Kind(choice.Kind)
-		if choice.Home == "" || !ok {
-			continue
+		if k, ok := r.Kind(choice.Kind); ok && choice.Home != "" {
+			out.Chosen = append(out.Chosen, api.InitHome{Kind: k.Name, Home: facts(loopGoes(k), loopFirst(k))})
 		}
-		h := api.InitHome{Kind: k.Name, Home: facts(loopGoes(k), loopFirst(k))}
-		if offer, ok := advise.Class(k.Home, k.Place); ok {
-			if g, why, ok := advise.Match(k.Name, offer); ok && g != advise.Good {
-				h.Note = fmt.Sprintf("%s fit: %s", g, why)
-			}
-		}
-		out.Chosen = append(out.Chosen, h)
 	}
-	open := map[string]bool{}
 	for _, t := range r.Undecided() {
-		for _, kind := range t.Kinds {
-			out.Undecided = append(out.Undecided, kind)
-			open[kind] = true
-		}
+		out.Undecided = append(out.Undecided, t.Kinds...)
 	}
 	if len(out.Undecided) > 0 {
-		for _, f := range report.Found {
-			out.Found = append(out.Found, api.InitFound{What: f.What, Where: f.Where})
-		}
-		accept := []string{"init"}
-		for _, a := range report.Advice {
-			if open[a.Kind] {
-				out.Advice = append(out.Advice, api.InitAdvice{Kind: a.Kind, Home: a.Home, Fit: a.Fit, Why: a.Why})
-				accept = append(accept, "--home", shellQuote(a.Kind+"="+a.Home))
-			}
-		}
-		if len(accept) > 1 {
-			out.Accept = brand.Cmd(accept...)
-		}
 		out.Choose = brand.Cmd("init", "--home", "KIND=HOME")
 	}
 	if len(out.Chosen) == 0 && len(out.Undecided) == 0 {
@@ -493,29 +345,17 @@ func initHomesText(h *api.InitHomes) string {
 		b.WriteString("where things go, in " + brand.RulesFile() + ", where a person can change it:\n")
 		var t table
 		for _, k := range h.Chosen {
-			t.add(k.Kind, facts(k.Home, k.Note))
+			t.add(k.Kind, k.Home)
 		}
 		b.WriteString(loopIndent(t.String(), "  "))
 	}
 	if len(h.Undecided) == 0 {
 		return b.String()
 	}
-	b.WriteString("nobody has chosen yet where these go, so they stay in the buffer: " + strings.Join(h.Undecided, ", ") + "\n")
-	var report advise.Report
-	for _, f := range h.Found {
-		report.Found = append(report.Found, advise.Found{What: f.What, Where: f.Where})
-	}
-	for _, a := range h.Advice {
-		report.Advice = append(report.Advice, advise.Advice{Kind: a.Kind, Home: a.Home, Fit: a.Fit, Why: a.Why})
-	}
-	b.WriteString(loopIndent(initReportText(report), "  "))
-	b.WriteString("  The person chooses. An agent asks them before it records anything, and adds the tools that\n" +
-		"  only it knows of, such as its own connectors.\n")
-	if h.Accept != "" {
-		b.WriteString("  All of the advice: " + h.Accept + "\n")
-	}
-	b.WriteString("  Something else: " + h.Choose + ", or --tasks HOME for tasks and ideas and --decisions HOME\n" +
-		"  for decisions and facts. " + rules.HomeWords() + "\n")
+	b.WriteString("nobody has chosen yet where these go, so they stay in the inbox: " + strings.Join(h.Undecided, ", ") + "\n" +
+		"  The person chooses, and an agent asks them when the first one comes up. To record it:\n" +
+		"  " + brand.Cmd("init", "--tasks", "HOME") + " for tasks and ideas, --decisions HOME for decisions and facts,\n" +
+		"  or " + h.Choose + ". " + rules.HomeWords() + "\n")
 	return b.String()
 }
 

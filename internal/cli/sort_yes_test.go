@@ -135,12 +135,12 @@ func TestInitAskFirst(t *testing.T) {
 // At a terminal init asks once somebody has chosen homes. Enter leaves it as it is.
 func TestInitAsksWhetherToAskFirst(t *testing.T) {
 	for typed, want := range map[string]string{
-		"a\nt\n":    "task,idea",
-		"a\ne\n":    "task,idea,decision,rule,procedure,fact,plan",
-		"a\n\n":     "",
-		"a\nx\nt\n": "task,idea",
-		"a\n":       "",
-		"l\nt\n":    "",
+		"files\n\nt\n":    "task,idea",
+		"files\n\ne\n":    "task,idea,decision,rule,procedure,fact,plan",
+		"files\n\n\n":     "",
+		"files\n\nx\nt\n": "task,idea",
+		"files\n":         "",
+		"\n\nt\n":         "",
 	} {
 		x := homesRepo(t, "https://github.com/ana/shop.git")
 		x.Env[project.EnvActorKind] = api.KindPerson

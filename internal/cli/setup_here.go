@@ -219,10 +219,7 @@ func setupHereText(c *Context, cfg *project.Config, personal bool, res setupHere
 	}
 	b.WriteString(loopIndent(t.String(), "  "))
 	if len(res.Undecided) > 0 {
-		b.WriteString("\nThat needs no answer now: you are asked when the first one comes up. " + brand.Cmd("homes") + " says what would suit.\n")
-	}
-	if len(res.Homes) > 0 {
-		b.WriteString("\n" + brand.Cmd("homes", "--test") + " tries each with a test note.\n")
+		b.WriteString("\nThat needs no answer now: you are asked when the first one comes up.\n")
 	}
 	switch {
 	case !personal:

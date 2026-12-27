@@ -45,7 +45,7 @@ func TopicOf(kind string) Topic {
 
 // Question is what to ask a person.
 func (t Topic) Question() string {
-	return fmt.Sprintf("Where do %s go: a tool the project uses, such as an issue tracker or a wiki, or files in this repository?", t.Words)
+	return fmt.Sprintf("Where do your %s live: in a tool, such as an issue tracker or a wiki, or in files of this repository?", t.Words)
 }
 
 // HomeWords says what an answer looks like.

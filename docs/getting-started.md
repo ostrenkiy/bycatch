@@ -60,8 +60,6 @@ Each project has an inbox of its own. What you noted in one is not shown in anot
 
 - **Where tasks and ideas go** you are asked when the first one comes up, for that project or for all. To say it now:
   `bycatch setup --tasks "Linear, team Web" --decisions files`. The same command changes it later.
-- **To choose with your agent,** say "Choose the homes with me". It suggests a place for each kind of note, you answer in
-  your own words, and a test note shows whether each place works. It is deleted again.
 - **Tasks and ideas wait for your yes** before they leave the computer. `bycatch setup --ask-first none` ends that.
 - **With Homebrew or Scoop:** see [below](#with-homebrew-or-scoop). The rest is the same.
 

@@ -64,12 +64,11 @@ type Undecided struct {
 	Question string   `json:"question"`      // what to ask a person
 	Record   string   `json:"record"`        // the command that records the answer
 	All      string   `json:"all,omitempty"` // the command that records it for all projects of a person's computer
-	Look     string   `json:"-"`             // the command that says what the project uses already
 	Then     string   `json:"then,omitempty"`
 }
 
 func (l *Loop) undecided(t rules.Topic) Undecided {
-	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), All: l.Rules.RecordForAll(t), Look: brand.Cmd("homes")}
+	return Undecided{Kinds: t.Kinds, Words: t.Words, Question: t.Question(), Record: l.Rules.Record(t), All: l.Rules.RecordForAll(t)}
 }
 
 // undecidedOf returns the topic of a kind that has no home yet.
