@@ -1343,7 +1343,7 @@ is known, not what the agent wrote into it.
 described a task of the old tracker, such as `--parent`, is a `usage` error that says so. No duplicate check runs.
 
 A title that ends in a question mark and has no kind gets one hint, as text and as `hints` with
-`--json`: if only a person can settle it, `bycatch sort B-n --kind question` says so. The kind in the
+`--json`: if work waits for a person's answer, `bycatch sort B-n --kind question` says so. The kind in the
 hint is the first one of the rules file that waits for a person. The last character of the title
 is all that is looked at, and the kind stays optional.
 

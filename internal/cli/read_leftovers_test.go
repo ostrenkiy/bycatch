@@ -232,9 +232,10 @@ func TestHookStopAsksOnce(t *testing.T) {
 Its work is finished, and not only noted: ` + brand.Cmd("sort", "--done", "B-1") + `
 The person asked for it or decided it, or somebody who uses the project is hit, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
   Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
+  A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and say it first in your reply.
 A detail that changes how a larger item is done: ` + sort + ` --under PLACE puts one line under that item (an address, or a document)
 Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
-What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them.
+What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
 This session noted 1 question for a person.
@@ -468,7 +469,13 @@ func TestTextsAskForTheSameNotes(t *testing.T) {
 			t.Errorf("%s asks for whatever is worth doing", name)
 		}
 	}
-	if !strings.Contains(leftNotice, "close it") {
-		t.Error("the brief does not say what to do with a task that is finished")
+	// Told to close only what is finished, an agent asks about what the person has decided already.
+	for _, part := range []string{"list short", "Close a task", "decided against it", "At most 6"} {
+		if !strings.Contains(leftNotice, part) {
+			t.Errorf("the brief does not say %q", part)
+		}
+	}
+	if !strings.Contains(toldText(), "decided against you close") {
+		t.Error("the look back asks about a task that the person has decided against")
 	}
 }
