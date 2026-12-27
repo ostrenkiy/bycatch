@@ -95,10 +95,11 @@ const leftMemory = "If you have a memory of your own, note what the person says 
 	"What is only about the person or this computer belongs there and not here."
 
 // leftLook has a session look back before its last message. The hook at the end of a turn can only ask
-// afterwards, and the person then reads two messages that say much the same (issue 318). Told only to run it
-// before the last message, agents answered first and looked back then (issue 411).
-var leftLook = "Before you write the person an answer or a result, and not after it or in the same message, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says, without a word about it. " +
-	"Then write the whole answer once: it is the last thing in the turn, and no command follows it. An answer of a line or two needs none of this."
+// afterwards, and the person then reads two messages that say much the same (issue 318). Told only that, some
+// agents answered first and looked back then (issue 411). "When your work is done" has to stay: without it
+// they looked back in the middle of the work, and one ended without an answer.
+var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says: " +
+	"then the person gets one message, and not a second one about the notes. Don't send them the answer before that, or they read it twice. A short answer needs none of this."
 
 // leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
 // such a wish, built the thing the other way, and asked only afterwards

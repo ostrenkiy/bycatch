@@ -237,7 +237,8 @@ func lastMessage() string {
 		"If you sent the answer already, send it again whole and leave nothing out. Never point to a message above. \"It is ready\" and \"as I said above\" are no answers. Whole does not mean long: no word more than the answer needs.\n" +
 		"- A question that you asked them before and that is still open stands in it again, also one about an older note, with what they need in order to answer. An offer to update " + brand.Title + " does not.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
-		"- No word about this command, about sorting or about looking back, and no message before this one that announces it.\n"
+		"- No word about this command, about sorting or about looking back.\n" +
+		"- Is there still something to do? Do it first. Then the next thing you write is the answer itself, and not a line that says it is coming: a turn can end with that line, and the person has nothing.\n"
 }
 
 // mineItems is how many items of each kind `prime --mine` lists.
