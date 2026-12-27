@@ -196,7 +196,7 @@ func addNoticed(c *Context) (at time.Time, session string) {
 	at, err := time.Parse(time.DateOnly, day)
 	switch {
 	case err != nil:
-		c.Fail(usagef("--noticed is a day such as %s, got %s", c.Now().Format(time.DateOnly), quote(day)))
+		c.Fail(usagef("--noticed is a day such as %s, got %s", c.Today().Format(time.DateOnly), quote(day)))
 	case at.After(c.Now().Add(24 * time.Hour)):
 		c.Fail(usagef("--noticed is a day in the past, got %s", day))
 	case strings.ContainsAny(session, "\r\n"):

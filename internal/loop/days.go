@@ -103,12 +103,30 @@ func (l *Loop) otherDays(it buffer.Item, k rules.Kind, a SendArgs) []string {
 	return out
 }
 
-// dayOf is the calendar day of a sort: the one the caller says, or that of the call.
+// dayOf is the calendar day of a sort: the one the caller says, or today.
 func (l *Loop) dayOf(date time.Time) time.Time {
 	if date.IsZero() {
-		date = l.Now
+		return l.Today()
 	}
-	y, m, d := date.UTC().Date()
+	return midnight(date.UTC())
+}
+
+// Today is the calendar day where the caller is, as midnight UTC, which a home prints as the day alone.
+func (l *Loop) Today() time.Time { return midnight(l.there(l.Now)) }
+
+// Day is the day of a moment as the caller's own calendar has it. Moments are kept in UTC, and a day
+// without a time beside it says nothing of the kind to whoever reads it.
+func (l *Loop) Day(at time.Time) string { return l.there(at).Format(time.DateOnly) }
+
+func (l *Loop) there(at time.Time) time.Time {
+	if l.Zone == nil {
+		return at.UTC()
+	}
+	return at.In(l.Zone)
+}
+
+func midnight(at time.Time) time.Time {
+	y, m, d := at.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 

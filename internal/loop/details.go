@@ -79,7 +79,7 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, buffer.Placed)
+		return l.gone(it, buffer.Placed)
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -100,10 +100,10 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 	it, holder, release, err := l.reserve(ctx, id)
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
-		return gone(before.Item, buffer.Placed)
+		return l.gone(before.Item, buffer.Placed)
 	}
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	defer release()
 	// Somebody may have made it a question in between.
@@ -116,7 +116,7 @@ func (l *Loop) Under(ctx context.Context, id int64, under string, date time.Time
 		// From here on the line is this session's to write, and no other's.
 		release()
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 		return Result{Item: it, Detail: true, Handoff: &Handoff{
 			Place: under, Line: d.Line(), Record: brand.Cmd("sort", it.Ref, "--placed", "ADDRESS", "--detail"),
@@ -201,7 +201,7 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gonePlaced(it, where)
+		return l.gonePlaced(it, where)
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -220,7 +220,7 @@ func (l *Loop) PlacedDetail(ctx context.Context, id int64, where string) (Result
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: sorted, Detail: true}, nil
 }

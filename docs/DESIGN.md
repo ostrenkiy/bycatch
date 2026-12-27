@@ -1433,7 +1433,10 @@ itself. A Bycatch from before the key refuses a file that has it. In the buffer 
 
 ### Dates and failures
 
-The date is the day of the sort in the machine's time zone unless `--date` says otherwise. A decision
+The date is the day of the sort in the machine's time zone unless `--date` says otherwise, also when a
+person's yes sends the item. The same holds for every day that the program writes without a time, such as
+"Noticed 2026-12-22"; a moment is stored in UTC. The connector does not know the person's zone and
+writes days of UTC (issue 404). A decision
 whose own words name an earlier day is not sent without `--date`: the error (`usage`, exit 2) names that day and
 today, and the caller says which it is (issue 258). Where the agent makes the entry, `--send` prints the day with
 the rest and refuses nothing. Days are read as `2026-12-22`, `22.12.2026` and with English month names. What

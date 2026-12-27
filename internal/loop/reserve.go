@@ -61,10 +61,10 @@ func (l *Loop) reserve(ctx context.Context, id int64) (it buffer.Item, holder st
 
 // changedSince turns the buffer's word that somebody else was faster into the error a caller
 // reads: the item was sorted in between, or somebody is sending it right now.
-func changedSince(err error) error {
+func (l *Loop) changedSince(err error) error {
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
-		return api.Errorf(api.CodeConflict, "%s left the buffer in the meantime: %s", before.Item.Ref, left(before.Item)).
+		return api.Errorf(api.CodeConflict, "%s left the buffer in the meantime: %s", before.Item.Ref, l.left(before.Item)).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
 	var held *buffer.ReservedError

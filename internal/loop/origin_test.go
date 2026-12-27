@@ -34,10 +34,10 @@ func TestNoticedAndFrom(t *testing.T) {
 		{"a long name", buffer.Origin{Branch: long}, "Noticed 2026-12-21 on branch `" + long + "`", strings.Repeat("x", 51) + "…, 21 Dec"},
 	} {
 		it := buffer.Item{NotedAt: noted, Origin: c.o}
-		if got := Noticed(it); got != c.noticed {
+		if got := (&Loop{}).Noticed(it); got != c.noticed {
 			t.Errorf("%s: %q, want %q", c.name, got, c.noticed)
 		}
-		if got := From(it, testNow); got != c.from || len([]rune(got)) > fromChars {
+		if got := (&Loop{Now: testNow}).From(it); got != c.from || len([]rune(got)) > fromChars {
 			t.Errorf("%s: %q, want %q", c.name, got, c.from)
 		}
 	}
@@ -107,5 +107,19 @@ func TestALockedItemIsLeftAlone(t *testing.T) {
 	}
 	if _, err := l.Drop(ctx, id); err != nil {
 		t.Errorf("drop: %v", err)
+	}
+}
+
+// The time of a note is a moment and has the caller's day; a day that somebody named is the same for
+// every reader, also where its noon in UTC is already the next morning.
+func TestTheDayOfANoteIsTheCallers(t *testing.T) {
+	l := &Loop{Now: testNow, Zone: time.FixedZone("far east", 14*3600)}
+	it := buffer.Item{NotedAt: time.Date(2026, 12, 21, 23, 30, 0, 0, time.UTC), Origin: buffer.Origin{Branch: "b"}}
+	if noticed, from := l.Noticed(it), l.From(it); noticed != "Noticed 2026-12-22 on branch `b`" || from != "b, 22 Dec" {
+		t.Errorf("a note: %q, %q", noticed, from)
+	}
+	it.Origin.At = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	if noticed, from := l.Noticed(it), l.From(it); noticed != "Noticed 2026-12-03 on branch `b`" || from != "b, 3 Dec" {
+		t.Errorf("a named day: %q, %q", noticed, from)
 	}
 }

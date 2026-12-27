@@ -139,7 +139,7 @@ func groomPrepared(c *Context, l *loop.Loop, cfg *project.Config) error {
 		}
 		for _, e := range append(state.Waiting, state.Unsorted...) {
 			if e.Ref == t.Proposal {
-				return api.Errorf(api.CodeConflict, "%s still holds the proposal of %s", e.Ref, t.Prepared.Format(time.DateOnly)).
+				return api.Errorf(api.CodeConflict, "%s still holds the proposal of %s", e.Ref, c.Day(t.Prepared)).
 					Hint("a person settles that one first: %s", brand.Cmd("sort", e.Ref))
 			}
 		}
