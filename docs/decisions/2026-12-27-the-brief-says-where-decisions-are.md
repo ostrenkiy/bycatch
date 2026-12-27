@@ -13,7 +13,7 @@ details were chosen by Claude and can be changed later:
   session one look at an empty place.
 - **What the person says now goes before an older decision.** Without that, an old file could hold back a new wish.
 - **A decision that the person's own words replace is corrected in the same turn.** A line that sends agents to the decisions gives an outdated one more weight as well. The new line stands at the
-  top and the old text stays, so that the reason for the change can be read. The same is said where a person has answered a note. The agent changes no other decision and names the one it changed, so
+  top and the old text stays, so that the reason for the change can be read. Its title says the new rule too, because sessions look through the titles. The file keeps its name, so that links to it still work. The same is said where a person has answered a note. The agent changes no other decision and names the one it changed, so
   nothing is rewritten silently.
 - **The titles are not listed.** They would cost every session, and a project can have hundreds.
 - **The brief may take 3,750 characters instead of 2,780,** so that the line takes no place from the notes.

@@ -91,7 +91,7 @@ func leftDecisions(place string) string {
 
 // leftReplaced keeps a decision from being followed after the person has changed their mind. A line that
 // sends sessions to the decisions gives an outdated one more weight too.
-const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, and the old text stays below. " +
+const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, its title says it too, and the old text stays below. The file keeps its name. " +
 	"Change no other decision, and name in your last message the one you changed."
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
