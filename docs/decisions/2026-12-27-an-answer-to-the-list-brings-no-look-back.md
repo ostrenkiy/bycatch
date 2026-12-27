@@ -20,4 +20,4 @@ Chosen by Claude while building it, not yet confirmed:
   Bycatch reads that from the settings of the person and of the project. A place that only a managed policy or `--settings` names is not found, so there the question still comes. Temporary files are no work either.
 - **The question is put off and not spent,** and comes at the end of the next turn with other work.
 - **A note that the agent made in that turn is asked about all the same.**
-- **In Codex the older rule stays for now:** anything but a few known commands brings the question, a tool of a connector too.
+- **In Codex the same rule holds.** Its records don't always name the tool, and one without a name is taken for looking.

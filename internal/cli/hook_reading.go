@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -53,10 +54,6 @@ var readingLine = regexp.MustCompile(`\s*(?:&&|\|\||[;|\n])\s*`)
 // sort takes nothing out that waits for the person, so an agent that sorts by itself has none.
 var personsWord = []string{"--yes", "--no", "--answer"}
 
-// filingBeside is what files an answered note where Bycatch does not reach: a command for GitHub or Git. Nothing
-// new about the project is found with these.
-var filingBeside = regexp.MustCompile(`^(gh issue|git (add|commit|status))( [^<>$` + "`" + `(]*)?$`)
-
 // recordPart is a part of a message in the record.
 type recordPart struct {
 	Type  string `json:"type"`
@@ -74,6 +71,8 @@ type toolStep struct {
 	edits      bool
 	tool, file string // the tool and the file it was used on, in a record of Claude Code
 	shell      bool   // that tool is a shell
+	powershell bool   // and that shell PowerShell
+	helper     bool   // another agent was sent off
 }
 
 // onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
@@ -130,7 +129,7 @@ func eachStep(file string, began func(said string), did func(toolStep)) bool {
 		case "assistant":
 			for _, p := range parts {
 				if p.Type == "tool_use" && p.Name != "Skill" {
-					did(toolStep{cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name), p.Name, p.Input.File, p.Input.Command != ""})
+					did(toolStep{cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name), p.Name, p.Input.File, p.Input.Command != "", p.Name == "PowerShell", helpers[p.Name]})
 				}
 			}
 		case "event_msg", "response_item":
@@ -139,7 +138,7 @@ func eachStep(file string, began func(said string), did func(toolStep)) bool {
 				began(said)
 			}
 			for _, s := range steps {
-				did(toolStep{command: s.command, edits: s.edits})
+				did(toolStep{command: s.command, edits: s.edits, shell: s.command != "", powershell: runtime.GOOS == "windows", helper: s.helper})
 			}
 		}
 	}
@@ -183,13 +182,8 @@ func (t *askedTurn) did(s toolStep, memory ownMemory) {
 		t.going, t.listedFirst = true, listsHere(s.command)
 	}
 	t.edited = t.edited || s.edits
-	if s.tool != "" {
-		word, work := memory.claudeAnswers(s)
-		t.answered, t.beyond = t.answered || word, t.beyond || work
-	} else {
-		word, only := answersHere(s.command)
-		t.answered, t.beyond = t.answered || word, t.beyond || s.edits || !only
-	}
+	word, work := memory.answers(s)
+	t.answered, t.beyond = t.answered || word, t.beyond || work
 	if readsHere(s.command) {
 		t.reads = true
 	} else {
@@ -199,23 +193,6 @@ func (t *askedTurn) did(s toolStep, memory ownMemory) {
 
 func (t *askedTurn) askedHere() bool {
 	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited || t.answered && !t.beyond)
-}
-
-// answersHere reports whether a line of a shell in a record of Codex passes on what the person said about a note,
-// and whether it does nothing but settle notes, file them or read through Bycatch.
-func answersHere(line string) (word, only bool) {
-	for _, one := range readingLine.Split(strings.TrimSpace(strings.ReplaceAll(line, "2>&1", "")), -1) {
-		one = strings.TrimSpace(one)
-		words := strings.Fields(one)
-		switch {
-		case one == "" || readingAround.MatchString(one) || filingBeside.MatchString(one) || readsHere(one):
-		case len(words) > 1 && words[0] == brand.Name && words[1] == "sort" && !strings.ContainsAny(one, "<>$`&"):
-			word = word || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(personsWord, w) })
-		default:
-			return word, false
-		}
-	}
-	return word, true
 }
 
 // readsHere reports whether a line of a shell runs a reading command of Bycatch and nothing else that matters.

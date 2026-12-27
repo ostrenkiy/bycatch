@@ -10,7 +10,7 @@ import (
 )
 
 // After the person has answered notes, an agent looks round in many ways before it says what became of them, and no
-// list of commands that only look was ever long enough. So in a record of Claude Code only what is known as work counts
+// list of commands that only look was ever long enough. So only what is known as work counts
 // there: a file was changed, or code was run. A program that is not known here is taken for looking. That is the cheaper
 // mistake: the question about what was only told is put off then, and the other one makes the person read an answer twice
 // (docs/decisions/2026-12-27-an-answer-to-the-list-brings-no-look-back.md).
@@ -41,7 +41,7 @@ var (
 	// gitWork are commands of Git that change the files of the project. add and commit belong to filing.
 	gitWork = setOf("apply am checkout switch restore reset merge rebase pull stash cherry-pick revert rm mv clean bisect submodule worktree")
 
-	// helpers are tools that let another agent work. What it did stands in a record of its own.
+	// helpers are tools of Claude Code that let another agent work. What it did stands in a record of its own.
 	helpers = setOf("Task Agent Workflow")
 
 	// standsBefore are words that stand before the program.
@@ -55,16 +55,16 @@ var (
 	driveInSh = regexp.MustCompile(`^/([A-Za-z])/`)
 )
 
-// claudeAnswers reports whether the use of a tool of Claude Code passes on what the person said about a note, and
+// answers reports whether the use of a tool passes on what the person said about a note, and
 // whether it is work.
-func (m ownMemory) claudeAnswers(s toolStep) (word, work bool) {
+func (m ownMemory) answers(s toolStep) (word, work bool) {
 	switch {
-	case s.shell:
-		return m.shellAnswers(s.command, s.tool == "PowerShell")
-	case slices.Contains(editingTools, s.tool):
+	case s.edits:
 		return false, !m.aside(s.file)
+	case s.shell:
+		return m.shellAnswers(s.command, s.powershell)
 	}
-	return false, helpers[s.tool]
+	return false, s.helper
 }
 
 func (m ownMemory) shellAnswers(line string, powershell bool) (word, work bool) {

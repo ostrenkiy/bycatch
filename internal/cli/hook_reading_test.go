@@ -214,6 +214,9 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		"answered in the middle": {asks, reads, result, yes, result, says},
 		"and committed":          {asks, yes, result, runs(`git add docs/tasks && git commit -m "Add a task"`), result, says},
 		"in Codex":               {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("bycatch sort B-2 --no --by Ana"), says},
+		"looked round in Codex":  {codexAsks, codex("git status --short; ls docs/tasks; cat docs/tasks/*"), codex("bycatch sort B-1 --yes --by Ana"), codex("rg -n invoice docs"), says},
+		"filed in Codex with a connector": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"),
+			`{"type":"response_item","payload":{"type":"function_call","name":"create_issue","arguments":"{\"title\":\"x\"}"}}`, codex("bycatch sort B-1 --placed https://example.com/1 --owner Ana"), says},
 		"after work in the past": {asks, reads, result, edits, result, says, asks, yes, result, says},
 	} {
 		x := sortCLI(t)
@@ -232,7 +235,12 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		"a helper worked":        {asks, yes, result, uses("Task", map[string]any{"prompt": "repair the cart"}), result, says},
 		"without their word":     {asks, runs("bycatch sort B-1 --drop"), result, says},
 		"it was the turn before": {asks, yes, result, says, asks, reads, result, says},
-		"looked in Codex":        {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("cat cart.py; go test ./..."), says},
+		"changed a file in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"),
+			`{"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch"}}`, says},
+		"wrote a file in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("echo x > cart.py"), says},
+		"a helper in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"),
+			`{"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","arguments":"{}"}}`, says},
+		"ran tests in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("cat cart.py; go test ./..."), says},
 	} {
 		if q := turn(sortCLI(t), lines...); !strings.HasPrefix(q, toldStart) {
 			t.Errorf("not asked: %s: %q", name, q)

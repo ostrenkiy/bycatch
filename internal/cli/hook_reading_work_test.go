@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -84,7 +85,7 @@ Add-Content "$env:USERPROFILE\.claude\projects\C--work\memory\MEMORY.md"`},
 Remove-Item docs\a.md`},
 	} {
 		for _, line := range strings.Split(tt.lines, "\n") {
-			word, work := tt.m.claudeAnswers(toolStep{command: line, tool: tt.tool, shell: true})
+			word, work := tt.m.answers(toolStep{command: line, shell: true, powershell: tt.tool == "PowerShell"})
 			if work != tt.work || word {
 				t.Errorf("%s: %s\nwork %v, their word %v", tt.tool, line, work, word)
 			}
@@ -99,7 +100,7 @@ Remove-Item docs\a.md`},
 		"cat >> " + memory + "/a.md <<'EOF'\npython x\nEOF": false,
 		"ls docs \\\n  && make":                             true,
 	} {
-		if _, work := m.claudeAnswers(toolStep{command: line, tool: "Bash", shell: true}); work != want {
+		if _, work := m.answers(toolStep{command: line, shell: true}); work != want {
 			t.Errorf("work %v: %s", work, line)
 		}
 	}
@@ -109,12 +110,12 @@ Remove-Item docs\a.md`},
 		`echo "bycatch sort B-1 --yes"`:                                false,
 		`bycatch sort B-1 --drop`:                                      false,
 	} {
-		if word, work := m.claudeAnswers(toolStep{command: line, tool: "Bash", shell: true}); word != want || work {
+		if word, work := m.answers(toolStep{command: line, shell: true}); word != want || work {
 			t.Errorf("their word %v, work %v: %s", word, work, line)
 		}
 	}
 	for tool, want := range map[string]bool{"Read": false, "Grep": false, "TodoWrite": false, "mcp__linear__create_issue": false, "Edit": true, "NotebookEdit": true, "Agent": true} {
-		if _, work := m.claudeAnswers(toolStep{command: tool, tool: tool}); work != want {
+		if _, work := m.answers(toolStep{command: tool, tool: tool, edits: slices.Contains(editingTools, tool), helper: helpers[tool]}); work != want {
 			t.Errorf("%s: work %v", tool, work)
 		}
 	}

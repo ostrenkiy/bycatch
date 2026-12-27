@@ -10,6 +10,7 @@ import (
 type codexStep struct {
 	command string // of a shell, else ""
 	edits   bool
+	helper  bool // another agent was sent off
 }
 
 // codexCommand finds the commands in the JavaScript with which newer versions of Codex use their tools:
@@ -41,7 +42,7 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 	}
 	step := func(command string, edits bool) {
 		if !codexSkill.MatchString(strings.TrimSpace(command)) {
-			steps = append(steps, codexStep{command, edits || strings.Contains(command, "apply_patch")})
+			steps = append(steps, codexStep{command: command, edits: edits || strings.Contains(command, "apply_patch")})
 		}
 	}
 	switch p.Type {
@@ -57,6 +58,9 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 		if p.Name == "update_plan" || p.Name == "write_stdin" || p.Name == "wait" {
 			return false, "", nil // nothing new is done with these
 		}
+		if p.Name == "spawn_agent" {
+			return false, "", []codexStep{{helper: true}}
+		}
 		var in struct {
 			Cmd     json.RawMessage `json:"cmd"`
 			Command json.RawMessage `json:"command"`
@@ -71,6 +75,9 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 	case "custom_tool_call":
 		found := codexCommand.FindAllStringSubmatch(p.Input, -1)
 		edits := p.Name == "apply_patch" || strings.Contains(p.Input, "apply_patch")
+		if strings.Contains(p.Input, "spawn_agent") {
+			steps = append(steps, codexStep{helper: true})
+		}
 		if len(found) == 0 || edits {
 			step("", edits)
 		}
