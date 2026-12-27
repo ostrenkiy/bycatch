@@ -2,34 +2,35 @@ package loop
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 )
 
-// Notes that sleep ask for nothing, so a full inbox looks tidy. The offer to clean it up is what
-// brings it up again: on asleepDays days at most, and then not for asleepRest. A clean-up and a
-// person's "later" start the rest too.
+// The offer to clean up is made once and then rests for cleanUpRest, whatever it is about and whether
+// the person said anything or not. A clean-up and a person's "later" start the rest too. An offer in
+// chat after chat is a nag (docs/decisions/2026-12-27-a-clean-up-is-offered-once.md).
 //
-// When that was is kept with the inbox and not on the machine: a session in the cloud is a new
+// When that was is kept with the inbox and not only on the machine: a session in the cloud is a new
 // machine each time, and people who share an inbox are not to hear it from every computer. The
 // inbox has no place of its own for it, and a new one would be a new format for every server. So
 // it stands among the records of closed sessions, under a name that no session has.
 const (
-	asleepDays = 2
-	asleepRest = 14 * 24 * time.Hour
+	cleanUpRest = 30 * 24 * time.Hour
 
 	cleanUpRecord = "the clean-up" // a session id has no space in it
 )
 
-// What such a record says.
+// What such a record says. The one of an offer goes on with the session that made it. A version from
+// before takes that for a clean-up and keeps quiet too.
 const (
-	CleanUpOffered = "offered"
+	cleanUpOffered = "offered"
 	CleanUpLater   = "later"
 	CleanUpDone    = "done"
 )
 
-// CleanUp records that a clean-up was offered, put off or done. On an inbox that does not exist it
+// CleanUp records that a clean-up was put off or done. On an inbox that does not exist it
 // records nothing.
 func (l *Loop) CleanUp(ctx context.Context, what string) error {
 	_, err := l.Buffer.EndSession(ctx, buffer.End{Session: cleanUpRecord, Actor: l.Who.Actor, Reason: what, At: l.Now})
@@ -42,31 +43,36 @@ func (l *Loop) AsleepDue(asleep int) bool {
 	return l.Rules.OfferAfter > 0 && asleep >= l.Rules.OfferAfter
 }
 
-// asleepDue reports whether the offer is to be made now. The records are only read where enough
-// notes sleep. Where they cannot be read there is no offer: one in each session is worse than none.
-func (l *Loop) asleepDue(ctx context.Context, t Tallied, asleep int) bool {
-	if !l.AsleepDue(asleep) || l.Now.Sub(t.Since) < asleepRest {
-		return false
-	}
+// resting returns what the inbox says of the clean-up since the rest began, the oldest first.
+func (l *Loop) resting(ctx context.Context) ([]buffer.End, error) {
 	ends, err := l.Buffer.Ends(ctx)
 	if err != nil {
-		return false
+		return nil, err
 	}
-	var rest, first, last time.Time // of the last clean-up or "later", and of the offers in the round that is on
-	days := 0
-	day := func(at time.Time) string { return at.UTC().Format(time.DateOnly) }
+	var out []buffer.End
 	for _, e := range ends {
-		switch {
-		case e.Session != cleanUpRecord:
-		case e.Reason != CleanUpOffered:
-			rest = e.At
-		case e.At.Sub(first) >= asleepRest:
-			first, last, days = e.At, e.At, 1
-		case day(e.At) != day(last):
-			last = e.At
-			days++
+		if e.Session == cleanUpRecord && l.Now.Sub(e.At) < cleanUpRest {
+			out = append(out, e)
 		}
 	}
-	return l.Now.Sub(rest) >= asleepRest && day(last) != day(l.Now) &&
-		(l.Now.Sub(first) >= asleepRest || days < asleepDays)
+	return out, nil
+}
+
+// Offer takes the offer for the session of this loop, and reports whether it is the one to make it.
+// Of sessions that start at the same moment each writes first and reads then, so only the one that
+// wrote first makes it. An inbox that nobody has put a note into keeps no record. Then the tally
+// of this machine has to do, and where shared is asked for, as on a machine of the cloud, there is
+// no offer. Where the records cannot be read there is none either: one in each session is worse.
+func (l *Loop) Offer(ctx context.Context, t Tally, shared bool) bool {
+	own := strings.TrimSpace(cleanUpOffered + " " + l.Who.Session)
+	if l.CleanUp(ctx, own) != nil {
+		return false
+	}
+	ends, err := l.resting(ctx)
+	switch {
+	case err != nil, len(ends) == 0 && shared, len(ends) > 0 && ends[0].Reason != own:
+		return false
+	}
+	t.Offered(l.Now, l.Who.Session)
+	return t.File == "" || t.Read().By == strings.TrimSpace(l.Who.Session)
 }

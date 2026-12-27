@@ -68,6 +68,10 @@ func TestSleepersLeadToAnOffer(t *testing.T) {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": session, "source": "startup"})
 		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 	}
+	if got := start("s-2"); strings.Contains(got, "notes sleep in the inbox") {
+		t.Errorf("a machine of the cloud whose inbox goes with it offers it, and so would each:\n%s", got)
+	}
+	delete(x.Env, envCloud)
 	if got := start("s-2"); !strings.Contains(got, "27 older notes sleep in the inbox") {
 		t.Errorf("no offer to clean up:\n%s", got)
 	}
