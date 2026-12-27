@@ -122,7 +122,7 @@ func TestAttachCheck(t *testing.T) {
 
 	// The clone: every command is refused, reads and writes alike, and shows nothing.
 	for _, args := range [][]string{
-		{"prime"}, {"sort"}, {"sort", "B-1", "--drop"}, {"digest"}, {"groom"},
+		{"prime"}, {"sort"}, {"sort", "B-1", "--drop"}, {"groom"},
 	} {
 		r := b.in(b.theirs, args...)
 		if r.Code != api.ExitRefused || r.Stdout != "" || r.Stderr != b.refusal() {

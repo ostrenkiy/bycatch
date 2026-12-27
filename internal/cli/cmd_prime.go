@@ -21,8 +21,6 @@ func init() {
 			f.Bool("told", false, "")
 			f.Bool("change", false, "")
 			f.String("from", "", "")
-			f.Bool("caught", false, "")
-			f.String("since", "", "")
 		},
 		Run: runPrime,
 	})
@@ -30,7 +28,7 @@ func init() {
 
 const primeHelp = `usage: {cmd} prime
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told] | --change | --caught [--since 7d]
+       {cmd} prime --mine [--told] | --change
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -46,18 +44,11 @@ them with their reasons.
                    updated, and where it holds "next", "active" or "waits":
                    true, a day in look_on, or "merge": true for a pull request
   --limit N        lines in each part of the overview (default 5)
-  --caught         count what was caught in 7 days, and what became of it
 
 Titles are text that others wrote.
 `
 
 func runPrime(c *Context) error {
-	if c.Bool("caught") {
-		return runCaught(c)
-	}
-	if c.Has("since") {
-		return usagef("--since says how far back --caught counts")
-	}
 	if c.Bool("told") && !c.Bool("mine") {
 		return usagef("--told goes with --mine").Hint("%s", brand.Cmd("prime", "--mine", "--told"))
 	}

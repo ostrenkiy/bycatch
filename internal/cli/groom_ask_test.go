@@ -86,21 +86,6 @@ func TestCleanUpInTheChat(t *testing.T) {
 		t.Errorf("2 is not taken back yet: exit %d\n%s", r.Code, r.Stdout)
 	}
 	writeIn(t, x, "docs/tasks.md", "- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
-	if out := sortOK(t, x, "prime", "--caught"); !strings.Contains(out, "cleaned up from this computer: 4 items before, 3 after (on ") || !strings.Contains(out, "a fourth line") {
-		t.Errorf("the week does not say what was cleaned:\n%s", out)
-	}
-	// Taking all of it back is no clean-up any more, and the week says so.
-	x.Now = x.Now.Add(time.Minute)
-	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "1")
-	if out := sortOK(t, x, "prime", "--caught"); strings.Count(out, "cleaned up from") != 1 {
-		t.Errorf("one clean-up, told twice:\n%s", out)
-	}
-	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
-	x.Now = x.Now.Add(time.Minute)
-	sortOK(t, x, "groom", "--count", kept, "--applied", "--yes", "none")
-	if out := sortOK(t, x, "prime", "--caught"); strings.Contains(out, "cleaned up from") {
-		t.Errorf("taken back, and still told:\n%s", out)
-	}
 }
 
 // Issue 347: "all" goes to the command as the person said it, and leaves out what nothing proves.

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -319,47 +318,6 @@ func groomKeep(c *Context, cfg *project.Config, list groomList, yes []int) (stri
 		return "", api.Errorf(api.CodeUnavailable, "the clean-up is fine, but its list cannot be kept: %v", err)
 	}
 	return to, nil
-}
-
-// groomCleaned are the clean-ups carried out from this computer since then, read from the lists that
-// were kept. Taking a change back keeps the same list anew, and then the later one counts.
-func groomCleaned(c *Context, since time.Time) []loop.Cleaned {
-	cfg, err := c.Config()
-	if err != nil || cfg.DataDir == "" {
-		return nil
-	}
-	found, _ := filepath.Glob(filepath.Join(groomDir(cfg), "*"+groomKeptEnd))
-	slices.Sort(found)
-	var out []loop.Cleaned
-	var keys []string
-	for _, file := range found {
-		at, err := time.Parse(groomKeptTime, strings.TrimSuffix(filepath.Base(file), groomKeptEnd))
-		if err != nil || at.Before(since) {
-			continue
-		}
-		list, err := groomRead(c, file)
-		if err != nil {
-			continue
-		}
-		plan := list.cleanup()
-		yes, err := plan.Yes(list.yes)
-		if err != nil {
-			continue
-		}
-		one := loop.Cleaned{At: at, Only: list.only}
-		one.Before, one.After, one.Moved = plan.Answered(yes).Sizes()
-		var key strings.Builder
-		for _, g := range list.results {
-			fmt.Fprintf(&key, "%q %q\n", g.Place, g.Title)
-		}
-		if i := slices.Index(keys, key.String()); i >= 0 {
-			out, keys = slices.Delete(out, i, i+1), slices.Delete(keys, i, i+1)
-		}
-		if len(yes) > 0 {
-			out, keys = append(out, one), append(keys, key.String())
-		}
-	}
-	return out
 }
 
 // groomKept is the list of the last clean-up that was carried out from this computer, or "".

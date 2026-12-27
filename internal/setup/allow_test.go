@@ -45,7 +45,7 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 	// No rule for a command that stays a person's decision, and none for the command as
 	// a whole.
 	for _, rule := range strs(t, doc, "permissions", "allow")[len(foreignRules):] {
-		for _, not := range []string{"init", "serve", "digest", "export", "hook", "version"} {
+		for _, not := range []string{"init", "serve", "export", "hook", "version"} {
 			if strings.Contains(rule, " "+not+" ") {
 				t.Errorf("init wrote the rule %q", rule)
 			}
@@ -67,7 +67,7 @@ func TestClaudeAllowEntriesWrittenAndRemoved(t *testing.T) {
 func TestRemoveTakesExactlyOurRules(t *testing.T) {
 	var all []string
 	keep := []string{
-		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch)", "Bash(bycatch init *)", "Bash(bycatch serve *)", "Bash(bycatch digest *)", "Bash(bycatch export *)",
+		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch)", "Bash(bycatch init *)", "Bash(bycatch serve *)", "Bash(bycatch export *)",
 		"Bash(bycatch hook *)", "Bash(bycatch version *)", "Bash(bycatch prime)", "Bash(bycatch prime:*)", "Bash(bycatch prime*)", "Bash( bycatch prime *)",
 		"Bash(bycatch prime --json *)", "Bash(sudo bycatch prime *)", "Bash(BYCATCH prime *)", "Read(bycatch prime *)", "Bash(git status)",
 	}
@@ -643,8 +643,7 @@ func TestRuleFileAsCodexReadsIt(t *testing.T) {
 		{"bycatch"}, {"bycatch", "--help"},
 		{"bycatch", "serve"}, {"bycatch", "serve", "--addr", "0.0.0.0:7878"},
 		{"bycatch", "init"}, {"bycatch", "init", "--remove"},
-		{"bycatch", "digest"}, {"bycatch", "digest", "--push"},
-		{"bycatch", "export"},
+		{"bycatch", "export"}, {"bycatch", "export", "--push"},
 		{"bycatch", "hook", "session-start", "--harness", "codex"},
 		{"bycatch", "version"}, {"bycatch", "lookback"}, {"bycatch", "lookback", "shop"},
 		{"bycatch", "primex"}, {"bycatch", "prime --next"}, {"bycatch", "--json", "prime"}, {"bycatch", "Prime"},
@@ -847,7 +846,7 @@ func TestWiderGrantsSpeltAnotherWay(t *testing.T) {
 		// Every command.
 		"Bash(bycatch *)", "Bash(bycatch:*)", "Bash(bycatch*)", "Bash(bycatch **)", "Bash( bycatch * )", "Bash(b*)", "Bash(*)", "Bash",
 		// Some commands, and among them one that is a person's to allow, which the pattern does not spell out.
-		"Bash(bycatch s*)", "Bash(bycatch se*)", "Bash(bycatch serv*)", "Bash(bycatch i*)", "Bash(bycatch d*)", "Bash(bycatch ex*)", "Bash(bycatch h*)", "Bash(bycatch se*:*)", "Bash(bycatch * --json)",
+		"Bash(bycatch s*)", "Bash(bycatch se*)", "Bash(bycatch serv*)", "Bash(bycatch i*)", "Bash(bycatch ex*)", "Bash(bycatch h*)", "Bash(bycatch se*:*)", "Bash(bycatch * --json)",
 	} {
 		if got := note(t, grant, "mine-0001"); !strings.Contains(got, "this file also grants more than `bycatch init` writes") || !strings.Contains(got, ": "+quoted(grant)+". That was left as it is") {
 			t.Errorf("%q is in the file and the report does not name it: %s", grant, got)

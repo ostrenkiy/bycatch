@@ -142,8 +142,3 @@ func again(it buffer.Item, now time.Time) string {
 	}
 	return text
 }
-
-// Joined reports whether an item left the inbox because an older one is the same.
-func Joined(it buffer.Item) bool {
-	return it.Outcome == buffer.Dropped && strings.HasPrefix(it.Pointer, same)
-}

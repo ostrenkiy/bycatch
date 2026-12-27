@@ -374,7 +374,7 @@ func TestEverydayCommands(t *testing.T) {
 	if !reflect.DeepEqual(allowed, everydayCommands) {
 		t.Errorf("DESIGN section 9 pre-allows %v, the code %v", allowed, everydayCommands)
 	}
-	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "digest", "export", "sort"})
+	sameList(t, "what DESIGN section 9 says is not pre-allowed", refused, []string{"init", "serve", "export", "sort"})
 
 	// Every one of them is a command of DESIGN section 7, and the commands that get no
 	// rule are exactly these.
@@ -398,7 +398,7 @@ func TestEverydayCommands(t *testing.T) {
 	// sort, the loop's own command, is not pre-allowed: `sort --send` can put an item on GitHub, and what
 	// leaves the machine unasked is the person's call too (the owner, 2026-12-22).
 	// And where the notes of a computer go is for a person to say: login, logout and move.
-	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "lookback", "login", "logout", "move", "serve", "digest", "export", "hook", "version", "sort"})
+	sameList(t, "commands without an allow rule", others, []string{"setup", "init", "lookback", "login", "logout", "move", "serve", "export", "hook", "version", "sort"})
 
 	// Claude Code: Bash(<name> <command> *), one per command, in that order.
 	var rules []string

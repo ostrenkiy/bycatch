@@ -26,7 +26,7 @@ func TestSameKeepsEveryDetailInTheOlderOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, err := w.agent().Same(ctx, e.ID, older)
-	if err != nil || !Joined(r.Item) || r.Joined == nil {
+	if err != nil || !strings.HasPrefix(r.Item.Pointer, same) || r.Joined == nil {
 		t.Fatalf("%+v, %v", r, err)
 	}
 	got, err := w.agent().Show(ctx, older)
