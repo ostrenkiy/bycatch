@@ -9,6 +9,7 @@ Now, chosen by Claude and easy to change:
 - **One offer, then quiet.** Whoever goes on without a word has answered for now, as with [the clean-up](2026-12-27-a-clean-up-is-offered-once.md).
 - **Something new that waits brings the next one,** seven days after the last at the earliest. Without anything new it takes 30 days.
 - **The offer says what the notes are about.** A number alone gives nobody a reason to look.
+- **A fault that hits somebody is no part of it.** It comes back by its title until the person answers ([why](2026-12-28-a-fault-comes-back-until-the-person-answers.md)).
 - **The computer remembers it, not the inbox.** Two computers can each offer once. Sessions in the cloud still make no offer.
 - **The price:** a question that nobody answered can lie for a month. A session whose task depends on it still asks, and "what waits for me?" works at any time.
 

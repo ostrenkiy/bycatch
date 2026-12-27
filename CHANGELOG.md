@@ -8,6 +8,9 @@ its notes from here: the section has to be there before the version is tagged.
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
 
+**A fault is not forgotten.** When your agent finds a fault that hits somebody who uses your project, it still waits for your yes. If you don't answer, a later chat says it again in one line, by what goes wrong and for whom:
+on another day, then after three days, then once a week. Your yes, your no or "later" ends that.
+
 **`bycatch sort` takes several notes.** `bycatch sort B-1 B-2 --send --owner NAME` and the same with `--done`, `--drop`, `--ask`, `--undo` and `--kind` no longer end with an error. Each note gets its own line.
 
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,

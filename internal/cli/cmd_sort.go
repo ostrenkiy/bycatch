@@ -35,6 +35,7 @@ func init() {
 			f.String("placed", "", "")
 			f.Bool("detail", false, "")
 			f.String("answer", "", "")
+			f.Bool("later", false, "")
 			f.Bool("undo", false, "")
 			f.Bool("dropped", false, "")
 			f.Bool("all", false, "")
@@ -55,14 +56,14 @@ Empties the buffer of leftovers where the repository has {rules}.
 Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --done, --drop   its work is finished, not only noted; it is not worth it
   --proof TEXT     with --done: what shows it, a commit, a file or an address
-  --send           send it to the home of its kind, or say what to put there.
-                   Needs --owner; work needs --done-when as well
+  --send           send it home or say how; needs --owner, for work --done-when
   --ask            prepare it as --send does, and let a person say yes first
   --yes, --no      their word on what was prepared; an agent adds --by NAME
   --under X        a detail: a line under X (an address, 12, FILE, FILE#Heading)
   --same B         an older item is the same: that one gets all this one says
   --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
+  --later          the person will answer later: no reminder for 30 days
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
   --dropped, --all lists what was dropped, for --undo; the sleeping ones too
   --kind K         what the item is. Alone it only sets the kind
@@ -76,7 +77,7 @@ fix the kind until a turn lists it, 10 minutes at most.
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
 // The first, --show, only looks.
-var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "later", "undo"}
 
 // sortTakes are the flags that go with a way of leaving. --send and --ask take what they need, and
 // --yes and --no have a branch of their own.
@@ -271,6 +272,8 @@ func runSort(c *Context) error {
 			return l.Placed(ctx, id, c.Str("placed"), send)
 		case c.Has("answer"):
 			return l.Answer(ctx, id, answer, c.Str("owner"))
+		case c.Bool("later"):
+			return l.Later(ctx, id)
 		case c.Bool("undo"):
 			return l.Undo(ctx, id)
 		}
@@ -360,6 +363,8 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return it.Ref + " is in the buffer already\n"
 	case undone:
 		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
+	case res.Quiet != "":
+		return "+ " + it.Ref + " goes on waiting, and nobody is reminded of it before " + res.Quiet + "\n"
 	case res.Joined != nil:
 		return "+ " + it.Ref + " is joined with " + res.Joined.Ref + ": " + title(res.Joined.Title) + "\n  " + res.Joined.Ref + " has all that " + it.Ref + " said, and counts as noted today. If you tell the person of it, say that it was noted before\n"
 	case res.Already:

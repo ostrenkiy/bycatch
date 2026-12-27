@@ -142,8 +142,8 @@ func toldText() string {
 		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing: the item waits until the person says yes or no.\n" +
 		"A limit on the work, such as \"only this\", \"nothing else\" or \"mention it, but don't fix it\", is about the project and not about notes: what you noticed beyond it is what to note. " +
 		"Only if they told you to change nothing at all, or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
-		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
-		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
+		"Begin REASON with your honest advice. \"Fault: \" for a problem that hits somebody who uses the project, and then in one sentence who is hit and how: it is the only thing the person is reminded of until they answer. \"Keep: \" for anything else if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
+		"or if another item makes it needless. If everything says fault or keep, the advice is worth nothing.\n"
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.
