@@ -169,7 +169,7 @@ func sortProposedText(it buffer.Item) string {
 	}
 	return "+ " + it.Ref + " is prepared and waits for a person's yes; nothing was sent\n" +
 		"  if they asked you to note it, that is no yes yet: they have not seen what would be filed\n" +
-		"  put it to them once, at the end of your reply, with all others in one list under a line **" + waitMark + " N wait for you**:\n" +
+		"  put it to them once, at the end of your reply, with the others of this session in one list under a line **" + waitMark + " N wait for you**:\n" +
 		"  numbered, by title, why it matters and what a \"yes\" does; no owner, no kind\n" +
 		"  pass their word on: " + sayYes(it.Ref) + ". Several ids can stand in one command\n" + advice
 }

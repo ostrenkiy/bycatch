@@ -3,6 +3,18 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
+## Unreleased
+
+**Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
+because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
+
+**A clean-up is offered once.** With a long list your agent could tell you in chat after chat that you can say "clean up", until you said no. Now one chat says it, and then all of them keep
+quiet about it for 30 days, on your other computers too. You can still say "clean up" at any time.
+
+**You are asked once.** A question that waited for you could come up in chat after chat, even after you had said "do as you think best". Now your agent asks it again only if its work
+depends on your answer. What you leave to it, it decides, tells you in one line and closes. It still asks about anything that can't be undone, costs money or reaches other people, and your
+yes before a task or an idea leaves the computer stays as it was.
+
 ## v0.9.0 (2026-12-27)
 
 **A smaller Bycatch, and a list that grows more slowly.** Your agent notes what you want for later, what you decide and what hits the people who use your project. Five functions that

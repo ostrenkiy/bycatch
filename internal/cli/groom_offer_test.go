@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/project"
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
@@ -36,8 +37,8 @@ func offerSetting(t *testing.T, x *testCLI, n int) {
 	writeIn(t, x, ".bycatch.rules.toml", strings.Replace(string(b), "offer_after = 20", fmt.Sprintf("offer_after = %d", n), 1))
 }
 
-// Issue 43, step 2: the brief offers a grooming when enough went home, once a day, whatever the
-// home, and a person can put it off.
+// Issue 43, step 2: the brief offers a grooming when enough went home, whatever the home, and a
+// person can put it off. It comes once and then rests for a month.
 func TestBriefOffersAGrooming(t *testing.T) {
 	x := onLoopWith(t)
 	offerSetting(t, x, 2)
@@ -61,9 +62,16 @@ func TestBriefOffersAGrooming(t *testing.T) {
 	if l := offers(t, x, "s-12"); l != "" {
 		t.Errorf("twice on one day: %s", l)
 	}
+	if out := sortOK(t, x, "prime"); strings.Contains(out, offerLine+"2") {
+		t.Errorf("prime offers it again:\n%s", out)
+	}
+	x.Now = x.Now.Add(29 * 24 * time.Hour)
+	if l := offers(t, x, "s-13"); l != "" {
+		t.Errorf("the person said nothing, and is asked again: %s", l)
+	}
 	x.Now = x.Now.Add(24 * time.Hour)
 	if l := offers(t, x, "s-13"); l == "" {
-		t.Error("nothing on the next day")
+		t.Error("nothing after a month")
 	}
 
 	if out := sortOK(t, x, "groom", "--later"); !strings.Contains(out, "again after 2 new items") {
@@ -114,8 +122,8 @@ func TestNoOfferWithoutTheSetting(t *testing.T) {
 	}
 }
 
-// Issue 228: tasks in a tool that only the agent reads are counted by the agent, on a few days at
-// most, and "not now" ends it. Other kinds in such a tool are no reason to ask.
+// Issue 228: tasks in a tool that only the agent reads are counted by the agent, once,
+// and "not now" ends it. Other kinds in such a tool are no reason to ask.
 func TestBriefAsksTheAgentToLook(t *testing.T) {
 	x := onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
 	l := offers(t, x, "s-10")
@@ -127,23 +135,22 @@ func TestBriefAsksTheAgentToLook(t *testing.T) {
 	if l := offers(t, x, "s-11"); l != "" {
 		t.Errorf("twice on one day: %s", l)
 	}
-	days := 1
-	for i := range 5 {
-		x.Now = x.Now.Add(24 * time.Hour)
-		if offers(t, x, fmt.Sprintf("s-2%d", i)) != "" {
-			days++
-		}
-	}
-	if days != 3 {
-		t.Errorf("asked on %d days", days)
+	x.Now = x.Now.Add(24 * time.Hour)
+	if l := offers(t, x, "s-12"); l != "" {
+		t.Errorf("on the next day again: %s", l)
 	}
 
 	x = onLoopWith(t, rules.Choice{Kind: "task", Home: "agent", Value: "Linear, team Web"})
-	offers(t, x, "s-10")
+	offers(t, x, testSession)
 	const again = "say it again in one line before the notes"
 	if out := sortOK(t, x, "prime", "--mine", "--told"); !strings.Contains(out, again) {
 		t.Errorf("the look back lets the offer get lost:\n%s", out)
 	}
+	x.Env[project.EnvSession] = "s-other"
+	if out := sortOK(t, x, "prime", "--mine", "--told"); strings.Contains(out, again) {
+		t.Errorf("a session that did not offer it says it again:\n%s", out)
+	}
+	x.Env[project.EnvSession] = testSession
 	sortOK(t, x, "groom", "--later")
 	if out := sortOK(t, x, "prime", "--mine", "--told"); strings.Contains(out, again) {
 		t.Errorf("the look back wants an offer that was put off:\n%s", out)

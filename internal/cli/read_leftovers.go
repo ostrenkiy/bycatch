@@ -1,10 +1,10 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 2780
+const leftHookChars = 3280
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -105,6 +105,16 @@ var leftLook = "When your work is done, and before the message that ends it, run
 const leftFollow = "If one of them says how the person wants what you are asked to build or change, follow it without asking, and say in your reply that you did. " +
 	"Work beyond your task still needs their yes."
 
+// leftOnce keeps a session from asking what others have asked before it. A person who had said nothing, or
+// "do as you think best", got the same question in chat after chat
+// (docs/decisions/2026-12-27-a-question-is-asked-once.md).
+const leftOnce = "What waits for a person was put to them when it came up. Ask it again only if your task depends on the answer, or if they want to know what waits. "
+
+// leftToYou is what a session does with a question that the person hands back. The yes before a task or
+// an idea is filed stays with the person.
+const leftToYou = "If they leave a question to you, as with \"do as you think best\", decide it, say so in one line and close the note. " +
+	"Still ask about what can't be undone, costs money or reaches other people. It is no yes to an item that is prepared for one."
+
 // leftElsewhere lists the rules and the like that are on another branch only, with their reasons
 // where all are listed. Nothing else shows those: the item is sorted, and its text is gone from it.
 func leftElsewhere(items []loop.Elsewhere, most, chars int) string {
@@ -171,6 +181,9 @@ func leftText(s loop.State, v leftView) string {
 	if titles > 0 {
 		b.WriteString(leftAuthorship + " " + leftFollow + "\n")
 	}
+	if len(s.Waiting)+len(s.Proposed) > 0 {
+		b.WriteString(leftOnce + leftToYou + "\n")
+	}
 	b.WriteString(loopUnsent(s))
 	b.WriteString(leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n")
 	return b.String()
@@ -220,8 +233,29 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	}
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
-	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read(), state.Asleep)
+	if err == nil {
+		state.Groom = groomOffer(c.Context(), c, cfg, l, state.Asleep)
+	}
 	return state, true, err
+}
+
+// groomOffer is the offer of a clean-up that this session is to make, or nil. An agent takes it with
+// that, so no other session makes it (loop.Offer). A person who looks at the brief by themselves and
+// a program that reads it as JSON leave it.
+func groomOffer(ctx context.Context, c *Context, cfg *project.Config, l *loop.Loop, asleep int) *loop.GroomDue {
+	tally := loopTally(cfg)
+	due := l.GroomDue(ctx, tally.Read(), asleep)
+	cloud := c.Env.Get(envCloud) != ""
+	switch {
+	case due == nil:
+		return nil
+	case cloud && (due.Look != "" || cfg.Server == ""):
+		// A machine of the cloud remembers nothing, so only an inbox that others see too can.
+		return nil
+	case !c.JSON && l.Who.Kind != api.KindPerson && !l.Offer(ctx, tally, cloud):
+		return nil
+	}
+	return due
 }
 
 // leftGroom is the one line that offers a grooming. The person decides, so it says how to pass
@@ -243,7 +277,7 @@ func leftGroom(due loop.GroomDue) string {
 	case due.Since.IsZero():
 		n += " went home from this computer and nothing was groomed yet"
 	default:
-		n += " went home from this computer since " + due.Since.Format(time.DateOnly)
+		n += " went home from this computer since " + due.Day
 	}
 	return "grooming: " + n + ". Tell the person in one line of your reply that they can say \"clean up\" and you suggest what can go; not as a question, and with no number in a list. " +
 		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"

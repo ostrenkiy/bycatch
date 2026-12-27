@@ -112,7 +112,7 @@ func (l *Loop) propose(ctx context.Context, it buffer.Item, k rules.Kind, partOf
 	}
 	it, err := l.Buffer.Update(ctx, it.ID, ch)
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: it, Proposed: true}, nil
 }
@@ -170,7 +170,7 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, buffer.Sent)
+		return l.gone(it, buffer.Sent)
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -187,7 +187,7 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 		var holder string
 		var release func()
 		if it, holder, release, err = l.reserve(ctx, id); err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 		defer release()
 		if !it.Proposed() || it.Kind != k.Name {
@@ -204,7 +204,7 @@ func (l *Loop) Approve(ctx context.Context, id int64, by string) (Result, error)
 		no := false
 		it, err = l.Buffer.Update(ctx, id, buffer.Change{Waits: &no, Prepared: &no, Approved: &by, Unask: true, Holder: holder})
 		if err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 		release()
 	}
@@ -222,7 +222,7 @@ func (l *Loop) Refuse(ctx context.Context, id int64, by string) (Result, error) 
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, buffer.Dropped)
+		return l.gone(it, buffer.Dropped)
 	}
 	if by, err = l.said(it, by); err != nil {
 		return Result{}, err
@@ -231,16 +231,16 @@ func (l *Loop) Refuse(ctx context.Context, id int64, by string) (Result, error) 
 		// The no is the last word. Brought back, the item waits for a yes again.
 		yes, none := true, ""
 		if _, err := l.Buffer.Update(ctx, id, buffer.Change{Waits: &yes, Prepared: &yes, Approved: &none, Holder: l.ownHold()}); err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Dropped, Pointer: by + " said no", At: l.Now, Keep: l.keepUntil(), Holder: l.ownHold()})
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
-		return gone(before.Item, buffer.Dropped)
+		return l.gone(before.Item, buffer.Dropped)
 	}
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }

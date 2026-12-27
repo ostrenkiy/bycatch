@@ -62,10 +62,10 @@ func groomLast(c *Context) error {
 		return c.PrintJSON(map[string]any{"kept": file, "yes": yes, "changes": plan.Changes, "items": done, "undo": list.undo})
 	}
 	if len(yes) == 0 {
-		c.Printf("Every change of the last clean-up%s was taken back already.\n", groomKeptDay(file))
+		c.Printf("Every change of the last clean-up%s was taken back already.\n", groomKeptDay(c, file))
 		return nil
 	}
-	c.Printf("The last clean-up from this computer%s: %s. These changes can be taken back:\n", groomKeptDay(file), plan.Answered(yes).Size())
+	c.Printf("The last clean-up from this computer%s: %s. These changes can be taken back:\n", groomKeptDay(c, file), plan.Answered(yes).Size())
 	at := 0
 	for _, g := range done {
 		if g.Change != at {
@@ -111,12 +111,12 @@ func groomKeptAt(file string) (time.Time, error) {
 	return time.Parse(groomKeptTime, strings.TrimSuffix(filepath.Base(file), groomKeptEnd))
 }
 
-func groomKeptDay(file string) string {
+func groomKeptDay(c *Context, file string) string {
 	at, err := groomKeptAt(file)
 	if err != nil {
 		return ""
 	}
-	return ", " + at.Format(time.DateOnly)
+	return ", " + c.Day(at)
 }
 
 // groomLastLine is what the inbox says about a clean-up of the last days. A session that is told
@@ -131,5 +131,5 @@ func groomLastLine(c *Context) string {
 	if err != nil || list.yes == "none" {
 		return ""
 	}
-	return fmt.Sprintf("a clean-up was carried out on %s; to \"take back\" one of its changes: %s\n", at.Format(time.DateOnly), brand.Cmd("groom", "--last"))
+	return fmt.Sprintf("a clean-up was carried out on %s; to \"take back\" one of its changes: %s\n", c.Day(at), brand.Cmd("groom", "--last"))
 }

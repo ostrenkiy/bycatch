@@ -193,7 +193,7 @@ func primeMine(c *Context, told bool) error {
 	}
 	cfg, err := c.Config()
 	agent := err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != ""
-	offer := groomSayAgain(c)
+	offer := groomSayAgain(c, l.Who.Session)
 	if offer == "" && agent {
 		offer = othersLine(c, cfg) // one offer at a time
 	}
@@ -215,13 +215,13 @@ func primeMine(c *Context, told bool) error {
 // looks back writes a last message after the one with the offer, and people read the last one:
 // three of four sessions left the offer out of it (issue 228). It is no question, because a "yes" to the
 // notes would then answer both.
-func groomSayAgain(c *Context) string {
+func groomSayAgain(c *Context, session string) string {
 	cfg, err := c.Config()
 	if err != nil {
 		return ""
 	}
-	at := loopTally(cfg).Read().Offered
-	if at.IsZero() || c.Now().Sub(at) > toldAgain {
+	t := loopTally(cfg).Read()
+	if t.Offered.IsZero() || c.Now().Sub(t.Offered) > toldAgain || t.By != "" && session != "" && t.By != session {
 		return ""
 	}
 	return "- If you offered them a clean-up in this session and they have not answered, say it again in one line before the notes, with the number and not as a question, such as: Your tracker has 40 open tasks; say \"clean up\" and I suggest what can go. A \"yes\" to the notes is none to this.\n"
@@ -277,7 +277,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
 		if answered, _ := splitAnswered(ask.Sort); len(answered) > 0 {
 			b.WriteString("A person answered: tell them that you have it and what follows, and sort the item by it. " +
-				"Work that this turn was not about waits: ask before you change a file for it. ")
+				"Work that this turn was not about waits: ask before you change a file for it. " + leftToYou + " ")
 		}
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")

@@ -92,7 +92,7 @@ func (l *Loop) settle(ctx context.Context, id int64) (left []buffer.Kept) {
 func (l *Loop) settleKept(ctx context.Context, k buffer.Kept, s home.Standing) {
 	over := !l.Now.Before(k.Until)
 	restore := func() {
-		l.Buffer.Restore(ctx, k.ID, left(k.Item)+", and is not there any more")
+		l.Buffer.Restore(ctx, k.ID, l.left(k.Item)+", and is not there any more")
 	}
 	switch s {
 	case home.Safe:
@@ -208,7 +208,7 @@ func (l *Loop) Undo(ctx context.Context, id int64) (Result, error) {
 	case it.Open():
 		return Result{Item: it, Already: true}, nil
 	case it.Outcome == buffer.Sent:
-		return Result{}, api.Errorf(api.CodeConflict, "%s cannot be taken back: %s", it.Ref, left(it)).
+		return Result{}, api.Errorf(api.CodeConflict, "%s cannot be taken back: %s", it.Ref, l.left(it)).
 			Hint("change or delete it there, and note what is left of it anew: %s", brand.Cmd("add", "TITLE", "--why", `"..."`))
 	}
 	copies, err := l.Buffer.Kept(ctx)
@@ -231,6 +231,6 @@ func (l *Loop) Undo(ctx context.Context, id int64) (Result, error) {
 		}
 		return res, nil
 	}
-	return Result{}, api.Errorf(api.CodeNotFound, "the text of %s is gone: %s, and a copy is kept for %d days", it.Ref, left(it), int(KeepFor.Hours()/24)).
+	return Result{}, api.Errorf(api.CodeNotFound, "the text of %s is gone: %s, and a copy is kept for %d days", it.Ref, l.left(it), int(KeepFor.Hours()/24)).
 		Hint("note it anew: %s", brand.Cmd("add", "TITLE", "--why", `"..."`))
 }
