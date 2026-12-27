@@ -69,6 +69,28 @@ func (a Asked) All(session string) []int64 {
 	return out
 }
 
+// since returns each word that stands behind the number in a line that is not older than that: the
+// sessions, or what else was noted there. It is nil when the list cannot be read.
+func (a Asked) since(then time.Time) map[string]bool {
+	text, err := os.ReadFile(a.File)
+	if err != nil && (a.File == "" || !os.IsNotExist(err)) {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(string(text), "\n") {
+		words := strings.Fields(line)
+		if len(words) < 3 {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, words[0]); err == nil && at.After(then) {
+			for _, w := range words[2:] {
+				out[w] = true
+			}
+		}
+	}
+	return out
+}
+
 // Add notes that a session is asked now, and reports whether it could: without that the session
 // would be asked again and again, so it is not asked at all.
 func (a Asked) Add(session string, record int64, now time.Time) bool {

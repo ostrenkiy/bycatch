@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/project"
-	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 func TestNewerThan(t *testing.T) {
@@ -121,7 +120,7 @@ func TestNewerIsNoLeftover(t *testing.T) {
 	if out := start(); !strings.Contains(out, newerWord) || !strings.Contains(out, "do not note it") {
 		t.Errorf("%s", out)
 	}
-	if !strings.Contains(toldText(&rules.Rules{}), "not the offer to update") {
+	if !strings.Contains(toldText(), "not the offer to update") {
 		t.Error("the look back takes the offer for a leftover")
 	}
 }
