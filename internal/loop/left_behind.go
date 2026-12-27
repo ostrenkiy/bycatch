@@ -37,6 +37,7 @@ type LeftItem struct {
 	Kind    string    `json:"kind,omitempty"`
 	Address string    `json:"address"`
 	Noticed time.Time `json:"noticed"`
+	Day     string    `json:"-"` // the day of Noticed where the caller is
 }
 
 // keptKinds are the kinds that record something. Nothing about them is left to do, and one in a file is part of
@@ -70,7 +71,7 @@ func (l *Loop) LeftBehind(ctx context.Context, branch string, repositories []str
 				out.Hidden++
 				continue
 			}
-			out.Items = append(out.Items, LeftItem{it.Ref, it.Kind, it.Pointer, noticedAt(it).UTC()})
+			out.Items = append(out.Items, LeftItem{it.Ref, it.Kind, it.Pointer, noticedAt(it).UTC(), l.noticedDay(it).Format(time.DateOnly)})
 		}
 		if len(items) < buffer.FindMost {
 			return out, nil

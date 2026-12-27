@@ -52,6 +52,9 @@ type Loop struct {
 	Files  home.Files // watches the files an agent put items into; nil when nothing does
 	Who    api.Meta   // who is calling
 	Now    time.Time  // the time of the call
+
+	// Zone is where the caller is, for every day that is written without a time; nil means UTC.
+	Zone *time.Location
 }
 
 // Entry is an item in the buffer as a list shows it.
@@ -158,7 +161,7 @@ func (l *Loop) entry(it buffer.Item) Entry {
 	if age < 0 {
 		age = 0
 	}
-	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: From(it, l.Now)}
+	return Entry{Item: it, AgeSeconds: int64(age / time.Second), Stale: it.Open() && !it.Waits && age > l.Rules.AgeLimit, From: l.From(it)}
 }
 
 // NoteArgs is a leftover as it is noted.
@@ -296,11 +299,11 @@ func (l *Loop) get(ctx context.Context, id int64) (buffer.Item, error) {
 
 // gone is the answer to sorting an item that left the buffer before: the same outcome
 // again changes nothing, another one is a contradiction.
-func gone(it buffer.Item, want string) (Result, error) {
+func (l *Loop) gone(it buffer.Item, want string) (Result, error) {
 	if it.Outcome == want {
 		return Result{Item: it, Already: true}, nil
 	}
-	e := api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it))
+	e := api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, l.left(it))
 	if want == buffer.Done && (it.Outcome == buffer.Sent || it.Outcome == buffer.Placed) {
 		return Result{}, e.Hint("it lives in its home now: mark it as done there, %s. Nothing is left to do here", it.Pointer)
 	}
@@ -311,8 +314,8 @@ func gone(it buffer.Item, want string) (Result, error) {
 }
 
 // left says how an item left the buffer, in words.
-func left(it buffer.Item) string {
-	when := it.SortedAt.UTC().Format("2006-01-02")
+func (l *Loop) left(it buffer.Item) string {
+	when := l.Day(it.SortedAt)
 	switch it.Outcome {
 	case buffer.Sent:
 		return fmt.Sprintf("it was sent to %s on %s", it.Pointer, when)
@@ -385,7 +388,7 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, outcome)
+		return l.gone(it, outcome)
 	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
@@ -394,10 +397,10 @@ func (l *Loop) close(ctx context.Context, id int64, outcome, pointer string) (Re
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
 		// Another session sorted it in between.
-		return gone(before.Item, outcome)
+		return l.gone(before.Item, outcome)
 	}
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: sorted}, nil
 }
@@ -421,7 +424,7 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 		return Result{}, err
 	}
 	if !it.Open() {
-		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, l.left(it)).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
 	k, ok := l.Rules.Kind(kind)
@@ -440,7 +443,7 @@ func (l *Loop) SetKind(ctx context.Context, id int64, kind string) (Result, erro
 	}
 	it, err = l.Buffer.Update(ctx, id, ch)
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: it, Waits: waits}, nil
 }
@@ -523,24 +526,21 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 	l.keepWord(it, waits, ask, &ch)
 	it, upErr := l.Buffer.Update(ctx, it.ID, ch)
 	if upErr != nil {
-		return it, k, ask, changedSince(upErr)
+		return it, k, ask, l.changedSince(upErr)
 	}
 	return it, k, ask, nil
 }
 
 // item is a buffer item as a home takes it.
 func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
-	if date.IsZero() {
-		date = l.Now
-	}
 	why := withoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)
 	}
 	return home.Item{
-		Kind: k.Name, Title: it.Title, Why: why, Owner: it.Owner, Noted: it.NotedAt, Date: date,
-		DoneWhen: it.DoneWhen, NeedsDoneWhen: k.NeedsDoneWhen(), To: it.To, Noticed: Noticed(it),
+		Kind: k.Name, Title: it.Title, Why: why, Owner: it.Owner, Noted: it.NotedAt, Date: l.dayOf(date),
+		DoneWhen: it.DoneWhen, NeedsDoneWhen: k.NeedsDoneWhen(), To: it.To, Noticed: l.Noticed(it),
 	}
 }
 
@@ -574,7 +574,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, buffer.Sent)
+		return l.gone(it, buffer.Sent)
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -583,10 +583,10 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
 		// Another session sorted it in between.
-		return gone(before.Item, buffer.Sent)
+		return l.gone(before.Item, buffer.Sent)
 	}
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	defer release()
 	it, k, ask, err := l.shape(ctx, it, a, holder, false)
@@ -616,7 +616,7 @@ func (l *Loop) Send(ctx context.Context, id int64, a SendArgs) (Result, error) {
 		// From here on the item is this session's to put there, and no other's.
 		release()
 		if _, err := l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor); err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 		return l.handoff(it, k, partOf, a), nil
 	}
@@ -694,7 +694,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gonePlaced(it, where)
+		return l.gonePlaced(it, where)
 	}
 	if err := readable(it); err != nil {
 		return Result{}, err
@@ -734,7 +734,7 @@ func (l *Loop) Placed(ctx context.Context, id int64, where string, a SendArgs) (
 	}
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Placed, Pointer: where, At: l.Now, Keep: l.keepUntil(), Trace: l.tracePlaced(where), Holder: l.ownHold()})
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	return Result{Item: sorted, Check: untold(before, it, k, where), Link: l.link(sorted), Back: l.back(ctx, partOf, it.Title, where, a.Date)}, nil
 }
@@ -758,13 +758,13 @@ func pointer(where string) (string, error) {
 
 // gonePlaced is gone for an item that is to be recorded as placed: at another address than
 // before is a contradiction too.
-func gonePlaced(it buffer.Item, where string) (Result, error) {
+func (l *Loop) gonePlaced(it buffer.Item, where string) (Result, error) {
 	if it.Outcome == buffer.Placed && it.Pointer != where {
-		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, l.left(it)).
 			Hint("if that address is wrong, take it back and record the right one: %s", brand.Cmd("sort", it.Ref, "--undo")).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	}
-	return gone(it, buffer.Placed)
+	return l.gone(it, buffer.Placed)
 }
 
 // placedFile checks a pointer that names a file of the repository: the file has to be
@@ -833,7 +833,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 	}
 	switch {
 	case !it.Open():
-		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, left(it)).
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", it.Ref, l.left(it)).
 			Hint("%s lists what is still in the buffer", brand.Cmd("sort"))
 	case !it.Waits:
 		return Result{}, api.Errorf(api.CodeUsage, "%s does not wait for an answer: it is a leftover to sort", it.Ref).
@@ -856,7 +856,7 @@ func (l *Loop) Answer(ctx context.Context, id int64, answer, by string) (Result,
 	}
 	it, upErr := l.Buffer.Update(ctx, id, ch)
 	if upErr != nil {
-		return Result{}, changedSince(upErr)
+		return Result{}, l.changedSince(upErr)
 	}
 	return Result{Item: it}, nil
 }

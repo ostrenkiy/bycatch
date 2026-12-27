@@ -60,7 +60,7 @@ func (c *Context) LoopAt(cfg *project.Config) (*loop.Loop, error) {
 		return nil, err
 	}
 	c.buffers = append(c.buffers, buf)
-	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: watch.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now()}, nil
+	return &loop.Loop{Rules: r, Buffer: buf, Homes: c.app.homes(r), Files: watch.Files{Root: r.Root}, Who: cfg.Meta, Now: c.Now(), Zone: c.zone()}, nil
 }
 
 // inboxTimeout bounds one call to the inbox on a server: a session waits for a line of text.
@@ -141,12 +141,19 @@ func (a *App) homes(r *rules.Rules) loop.Homes {
 // and for somebody working past midnight east of Greenwich the UTC day is yesterday.
 // The value is that day at midnight UTC, which a home prints as the day alone.
 func (c *Context) Today() time.Time {
-	zone := c.app.Zone
-	if zone == nil {
-		zone = time.Local
-	}
-	y, m, d := c.Now().In(zone).Date()
+	y, m, d := c.Now().In(c.zone()).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// Day is the calendar day of a moment where the session runs, for a day that is written
+// without a time.
+func (c *Context) Day(at time.Time) string { return at.In(c.zone()).Format(time.DateOnly) }
+
+func (c *Context) zone() *time.Location {
+	if c.app.Zone != nil {
+		return c.app.Zone
+	}
+	return time.Local
 }
 
 // ---------------------------------------------------------------------------------------

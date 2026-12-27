@@ -10,6 +10,9 @@ turned down. Now each session hears at its start where decisions are kept and wh
 folder or file has no decision yet. What you say now always goes before an older decision: your agent corrects the old one,
 keeps its text below, and tells you.
 
+**Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
+because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
+
 **A clean-up is offered once.** With a long list your agent could tell you in chat after chat that you can say "clean up", until you said no. Now one chat says it, and then all of them keep
 quiet about it for 30 days, on your other computers too. You can still say "clean up" at any time.
 

@@ -46,10 +46,7 @@ func (l *Loop) back(ctx context.Context, partOf, title, where string, date time.
 	if partOf == "" || l.Rules.Details != rules.DetailsQuiet {
 		return nil
 	}
-	if date.IsZero() {
-		date = l.Now
-	}
-	d := home.Detail{Text: "Part: " + flat(title) + " (" + where + ")", Date: date}
+	d := home.Detail{Text: "Part: " + flat(title) + " (" + where + ")", Date: l.dayOf(date)}
 	b := &Back{Place: partOf, Line: d.Line()}
 	h := l.quiet(partOf)
 	if h == nil {

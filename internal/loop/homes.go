@@ -134,7 +134,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 		record = append(record, "--part-of", inCommand(partOf, "PLACE"))
 	}
 	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
-	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: Noticed(it), Record: brand.Cmd(record...)}
+	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: l.Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
 		h.Add = l.addition(it, a.Date)
 		if k.Name == "idea" && !strings.Contains(strings.ToLower(h.With), k.Name) { // it can be in With: a type of that name
@@ -233,7 +233,7 @@ func (l *Loop) unread(ctx context.Context, id int64) (bool, error) {
 		_, err = l.Buffer.Reserve(ctx, id, l.ownHold(), handoffFor)
 	}
 	if err != nil {
-		return false, changedSince(err)
+		return false, l.changedSince(err)
 	}
 	return free, nil
 }

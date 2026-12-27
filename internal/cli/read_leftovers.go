@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -296,7 +295,7 @@ func leftGroom(due loop.GroomDue) string {
 	case due.Since.IsZero():
 		n += " went home from this computer and nothing was groomed yet"
 	default:
-		n += " went home from this computer since " + due.Since.Format(time.DateOnly)
+		n += " went home from this computer since " + due.Day
 	}
 	return "grooming: " + n + ". Tell the person in one line of your reply that they can say \"clean up\" and you suggest what can go; not as a question, and with no number in a list. " +
 		brand.Cmd("groom") + " says how, " + brand.Cmd("groom", "--later") + " puts it off"
