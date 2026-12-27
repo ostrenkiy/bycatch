@@ -39,7 +39,7 @@ func TestPrimeOpensWithTheLeftovers(t *testing.T) {
   B-1  2h   no kind yet  "Fix the flaky login test"
 waiting for a person
   B-2  2h  question  "Keep the v1 API, or may it break?"
-` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "--done", "ID") + `, --drop or --send --owner NAME sorts one
+` + leftAuthorship + " " + leftFollow + "\n" + leftOnce + leftToYou + "\n" + leftNotice + "\n" + brand.Cmd("add", "TITLE", "--why", "TEXT") + ` notes a leftover · ` + brand.Cmd("sort") + ` lists them with their reasons · ` + brand.Cmd("sort", "--done", "ID") + `, --drop or --send --owner NAME sorts one
 ` + leftTidy() + "\n"
 	got := sortOK(t, x, "prime")
 	if got != want {
