@@ -115,7 +115,7 @@ func TestNoOfferBesideASchedule(t *testing.T) {
 	if l := offers(t, x, "s-11"); l != "" {
 		t.Errorf("beside a schedule that runs: %s", l)
 	}
-	x.Now = x.Now.Add(2 * 24 * time.Hour)
+	x.Now = x.Now.Add(17 * 24 * time.Hour)
 	if l := offers(t, x, "s-12"); l == "" {
 		t.Error("the run stays away, and nothing is offered")
 	}

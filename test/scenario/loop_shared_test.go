@@ -274,13 +274,19 @@ func TestTheOfferToCleanUpIsMadeOnceForAllMachines(t *testing.T) {
 			t.Errorf("new machine %d: offered %v, want %v:\n%s", i, !want, want, brief)
 		}
 	}
+	w.Advance(29 * 24 * time.Hour)
+	early := machine(t, w, r, "early", "sess-e")
+	if brief := loopStart(t, early, "sess-e", "startup"); strings.Contains(brief, offer) {
+		t.Errorf("29 days later, and the person had said nothing:\n%s", brief)
+	}
 	w.Advance(24 * time.Hour)
-	next := machine(t, w, r, "next-day", "sess-n")
+	next := machine(t, w, r, "next-month", "sess-n")
 	if brief := loopStart(t, next, "sess-n", "startup"); !strings.Contains(brief, offer) {
-		t.Errorf("the second day:\n%s", brief)
+		t.Errorf("a month later:\n%s", brief)
 	}
 	w.Advance(15 * 24 * time.Hour)
 	next.Run("groom", "--later").OK()
+	w.Advance(16 * 24 * time.Hour)
 	last := machine(t, w, r, "last", "sess-l")
 	if brief := loopStart(t, last, "sess-l", "startup"); strings.Contains(brief, offer) {
 		t.Errorf("a later that was said on another machine:\n%s", brief)

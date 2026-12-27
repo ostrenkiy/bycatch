@@ -1125,17 +1125,21 @@ short and its numbers are right.
 - Where nothing was groomed yet it also looks at the files and folders on this machine, because a project can
   come with a long list.
 - A tracker that only the agent reaches cannot be counted by Bycatch. So while nothing was groomed there, the brief asks
-  the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. This is asked on
-  three days at most, for the home of the tasks only, and `--later` or a clean-up ends it. Not where
-  `CLAUDE_CODE_REMOTE` is set: nothing on a cloud machine remembers that a session has looked.
-- `prime --mine` tells a session to repeat an open offer in its last message. It is a statement above the notes, so that
+  the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. For the home of
+  the tasks only, and not where `CLAUDE_CODE_REMOTE` is set.
+- It is offered once and then rests for 30 days, whatever the person says or does not say. `--later` and a clean-up start
+  the rest too. `session-start` and `bycatch prime` follow the same rule. The inbox remembers it, among the records
+  of closed sessions (`internal/loop/asleep.go`), so it holds for every computer and in the cloud. A session writes its
+  offer down first and reads then, and only the one that wrote first makes it. An inbox without a note keeps no
+  record: there `groom.log` has to do. A machine of the cloud offers nothing in that case, and nothing without a server.
+- `prime --mine` tells the session that made the offer, and no other, to repeat it in its last message. It is a statement above the notes, so that
   a "yes" to the notes is not taken for a yes to the clean-up. The brief and the text on how to put notes to a person say the same: in a
   second trial three of four sessions had made it a number in the list. "Clean up", said while a proposal waits, is no yes to it. In a trial with real sessions three of four
   offered it, then looked back at their notes, and wrote a last message without it.
 - The count is `groom.log` beside the inbox: a line for each event, without a title or an address. It only
   grows, so sessions side by side lose nothing, and a grooming starts it anew: `--count FILE --applied` when it
   adds up. `--later` does the same when a person says "not now".
-- `session-start` offers it once a day, `bycatch prime` always. A rules file that does not say `offer_after`
+- A rules file that does not say `offer_after`
   offers nothing, so a repository from before goes on as it was.
 
 Twenty is a starting value and not measured.
@@ -1450,8 +1454,7 @@ The brief, `sort` (with `--json` as `asleep`), and the overview all go by this (
 - Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, and `sort ID` works on each.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
 - A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
-  say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later". The inbox remembers this, among
-  the records of closed sessions (`internal/loop/asleep.go`), so it holds for every computer and for the cloud, where each session is a new machine. The overview says it whenever a person
+  say "clean up": once, and then not for 30 days, as for every clean-up. The overview says it whenever a person
   asks what waits. A scheduled run prepares a clean-up for the same number.
 
 The chat app connection lists the newest first too, up to 40 of each sort. Why 20: `docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md`.

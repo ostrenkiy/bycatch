@@ -289,7 +289,7 @@ func groomLater(c *Context) error {
 	}
 	again := "the brief does not offer it in this project"
 	if n := l.Rules.OfferAfter; n > 0 {
-		again = "the brief offers it again after " + plural(n, "new item", "new items") + ", or in 14 days when as many notes sleep"
+		again = "the brief offers it again after " + plural(n, "new item", "new items") + ", and not within 30 days"
 	}
 	if c.JSON {
 		return c.PrintJSON(map[string]int{"offer_after": l.Rules.OfferAfter})
