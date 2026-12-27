@@ -9,6 +9,9 @@ its notes from here: the section has to be there before the version is tagged.
 answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
 in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
 
+**The night shift is gone.** `bycatch night` let your agent do small notes while you sleep. Claude and Codex run tasks on a schedule themselves, so Bycatch does one thing less.
+Drafts that it left still stand with their notes. If your agent app runs `bycatch night --next` on a schedule, delete that schedule: the command now only says that it is gone.
+
 **A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only
 made a note about it. A clean-up of the whole list still waits for your yes.
 

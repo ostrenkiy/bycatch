@@ -58,7 +58,7 @@ func (l *Loop) InView(s State, keep ...string) State {
 // awake reports whether an item is in view however old it is: a person has said something about it
 // that is not carried out yet, something went wrong with it, or the caller's session noted it.
 func (l *Loop) awake(e Entry) bool {
-	return e.Answer != "" || e.Approved != "" || e.Failure != "" || e.Back != "" || e.Shift != "" ||
+	return e.Answer != "" || e.Approved != "" || e.Failure != "" || e.Back != "" || e.Night.Note != "" ||
 		e.Session != "" && e.Session == l.Who.Session
 }
 

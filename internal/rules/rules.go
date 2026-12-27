@@ -260,11 +260,6 @@ type Rules struct {
 	// never. The schedule itself belongs to the agent app of one person (every.go).
 	Every time.Duration
 
-	// NightItems is how many items a night shift works on at most in one night, and NightTime how
-	// long; 0 for never. The schedule belongs to the agent app here too (night.go).
-	NightItems int
-	NightTime  time.Duration
-
 	Kinds []Kind // in the order of the file
 
 	instead map[string]string
@@ -307,10 +302,9 @@ type file struct {
 		OfferAfter int    `toml:"offer_after"`
 		Every      string `toml:"every"`
 	} `toml:"groom"`
-	Night struct {
-		Items   int  `toml:"items"`
-		Minutes *int `toml:"minutes"`
-	} `toml:"night"`
+	// The night shift was in the program up to v0.8. Its limits stand in the files that `init` wrote,
+	// so they are read, and nothing goes by them.
+	Night map[string]any `toml:"night"`
 	// Which keys a kind can have is said by the list of homes, so they are read one by one.
 	Kinds   map[string]map[string]toml.Primitive `toml:"kinds"`
 	Instead map[string]string                    `toml:"instead"`
@@ -441,7 +435,7 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin, lines_on_server and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every; [night] takes items and minutes", strings.Join(takes, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin, lines_on_server and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every", strings.Join(takes, ", "))
 	}
 
 	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, LinesOut: f.Buffer.OnServer, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
@@ -500,14 +494,6 @@ func Parse(text, name string) (*Rules, error) {
 		}
 		r.Every = every
 	}
-	minutes := DefaultNightMinutes
-	if f.Night.Minutes != nil {
-		minutes = *f.Night.Minutes
-	}
-	if why := CheckNight(f.Night.Items, minutes); why != "" {
-		return nil, bad(shown, "says under [night] that %s", why).Hint("write it as items = %d and minutes = %d; items = 0 is off", MostNightItems, DefaultNightMinutes)
-	}
-	r.NightItems, r.NightTime = f.Night.Items, time.Duration(minutes)*time.Minute
 
 	// The kinds in the order of the file, which is the order they are listed in.
 	var names []string

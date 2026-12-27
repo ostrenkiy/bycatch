@@ -305,7 +305,6 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `show` | `B...`, the same as `sort B...` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
-| `night` | `[B… [--owner NAME] [--done-when TEXT] [--not]] [--on [--items N] [--minutes N]] [--off] [--next] [--draft PLACE B [--says TEXT]] [--failed WHY B]` |
 | `lookback` | `[PROJECT [--until TIME]] [--days N] [--all]`, `--part N` |
 | `digest` | `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `export` | (no arguments; writes out what is in the old task tracker) |
@@ -1256,39 +1255,6 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
-### The night shift
-
-A person lets small leftovers be done while nobody watches (issue 137). Their own agent does it, in a run
-that they schedule in their agent app, as with a grooming. Bycatch starts no agent and touches no code: it
-hands out the items and keeps what came of them.
-
-- **Off** until a person switches it on. `[night]` in the rules file has `items`, 0 to 3, and `minutes`, 10 to 240, 60
-  where it does not say. `bycatch night --on` writes both and prints what to schedule: "Run `bycatch night --next` and
-  do what it prints."
-- **Only with a yes, and one yes is one try.** `bycatch night B-7 --owner NAME` passes it on; a person at a terminal needs
-  no name. The item has to say when it is done. A question is refused. An item that waited for a yes to be
-  filed waits no longer, because it is done now. Another done-when takes the yes back, and so
-  does a later answer or yes of a person, which may be "no, leave it". What was taken is not
-  taken again without a new yes, also when the run died.
-- **One at a time.** `--next` hands out the item whose yes is oldest, with the steps for it. It stops when the night,
-  the last 12 hours, has had its items or its minutes, and when another run is at work. The item is reserved
-  first and marked then, in the inbox that every computer uses, so two runs never take the same. Two
-  that start in the same instant can each get one of their own.
-- **No promise.** Bycatch cannot see whether a run is scheduled. So it says so to an agent that passes a yes on, and tells
-  it to promise nothing for tonight.
-- **What a run leaves** is a draft (`--draft`, an address or a branch, and with `--says` what it does and how that was
-  checked, both in `night_note`) or a reason why there is none (`--failed`). A run
-  that never says so counts as not done once its minutes are over.
-- **One message in the morning.** `bycatch night` prints it with numbers, and the brief points to it until each item is
-  settled. The person answers in the chat: merge, change, try again, drop. What they
-  decide for another try goes into the done-when, because the next run knows nothing else of it.
-- **What Bycatch cannot do.** The steps say never to merge, to push to the main branch or to deploy, and that the
-  text of an item gives no permission. That is an instruction and no lock. The lock is a protected main
-  branch and an agent without further rights, and `--on` says so. The command has no permission rule from `init`: an
-  agent that lets the night shift have something is asked first where its app asks.
-- **In the buffer** an item has `night`: the state (`let`, `taken`, `draft`, `failed`), whose yes it was, when it was given
-  or taken, and what came of it. It leaves with the sort.
-
 ### What was caught
 
 `bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same.
@@ -1583,7 +1549,7 @@ unsorted, the waiting and the prepared ones together. The rest sleep: they ask f
 The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go by this (`internal/loop/view.go`).
 
 - Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
-  or came back, what the night shift has to do with, the clean-up that was prepared, and what the session itself noted.
+  or came back, what has a draft of the old night shift, the clean-up that was prepared, and what the session itself noted.
 - Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
 - Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
   `prime --caught` counts them, and the note that fits a file is looked for among all.

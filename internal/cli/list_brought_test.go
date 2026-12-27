@@ -83,14 +83,3 @@ func TestListThatIsBrought(t *testing.T) {
 		}
 	}
 }
-
-// `health` was in the program up to v0.8, and skills of that time still name it.
-func TestHealthSaysThatItIsGone(t *testing.T) {
-	x := onLoopWith(t)
-	for _, args := range [][]string{{"health"}, {"health", "--from", "l.jsonl", "--closest", "all"}, {"health", "--help"}} {
-		r := x.run(args...)
-		if r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "is gone") || !strings.Contains(r.Stderr, "open the code") || !strings.Contains(r.Stderr, brand.Cmd("groom")) {
-			t.Errorf("%v: exit %d\n%s", args, r.Code, r.Stderr)
-		}
-	}
-}

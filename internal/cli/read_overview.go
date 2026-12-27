@@ -49,9 +49,7 @@ type overview struct {
 
 	Solved []buffer.Item `json:"solved,omitempty"` // closed in the last days with a proof and without a person's yes
 
-	Drafts []loop.Entry `json:"drafts"` // of the night shift: to look at, or not done and why
-
-	Unsorted int  `json:"unsorted"`           // the drafts are not in it
+	Unsorted int  `json:"unsorted"`
 	Asleep   int  `json:"asleep,omitempty"`   // older notes, which are in none of the lists
 	Clean    bool `json:"clean_up,omitempty"` // so many sleep that a clean-up is worth it
 	Unsent   int  `json:"unsent,omitempty"`
@@ -98,15 +96,9 @@ func runOverview(c *Context) error {
 	state = loopInView(l, cfg, state)
 	o := overview{At: c.Now().UTC(), Proposed: state.Proposed, Questions: state.Waiting, Ready: []home.Entry{},
 		Decide: []home.Told{}, Due: []home.Told{}, Next: []home.Told{}, Active: []home.Told{}, Open: []home.Told{},
-		Drafts: []loop.Entry{}, Unsorted: len(state.Unsorted), Asleep: state.Asleep, Clean: l.AsleepDue(state.Asleep), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
+		Unsorted: len(state.Unsorted), Asleep: state.Asleep, Clean: l.AsleepDue(state.Asleep), Unsent: state.Unsent, Read: []string{overviewInbox(cfg)}}
 	if o.Solved, err = l.SolvedSince(c.Context(), c.Now().Add(-overviewSolved)); err != nil {
 		return err
-	}
-	for _, e := range state.Unsorted {
-		if e.Shift == buffer.NightDraft || e.Shift == buffer.NightFailed {
-			o.Drafts = append(o.Drafts, e)
-			o.Unsorted--
-		}
 	}
 	if c.Has("from") {
 		o.Read = append(o.Read, "the list that was brought")
@@ -256,9 +248,6 @@ func overviewText(o overview, limit int) string {
 	for _, e := range o.Questions {
 		rows = append(rows, []string{"answer", e.Ref, title(e.Title)})
 		whys = append(whys, e.Why)
-	}
-	for _, e := range o.Drafts {
-		rows = append(rows, []string{"night shift", e.Ref, facts(title(e.Title), nightFact(e))})
 	}
 	for _, e := range o.Ready {
 		rows = append(rows, []string{"merge", "", overviewLine(e)})
