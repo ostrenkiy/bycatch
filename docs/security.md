@@ -9,7 +9,7 @@ Without allow entries every `bycatch` call in Claude Code asks for permission, a
 default Codex sandbox can neither write the inbox in the user data directory nor reach a server on localhost. So
 `init` allows the everyday commands one by one, for both: `prime`, `add`, `show`, `groom`, `homes`, `check`, and of `sort` the forms that
 send nothing (the list, `--show`, `--ask`, `--done`, `--drop`). `sort --send` keeps asking, because it can put a note
-where others read it. So do `init`, `serve`, `digest`, `export` and the rest.
+where others read it. So do `init`, `serve`, `export` and the rest.
 
 For the Claude Code sandbox it grants write access to this project's directory only, never the whole data
 directory. The Codex rule file applies only to `bycatch` called by name, not to a file named `bycatch` that a session

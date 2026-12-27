@@ -35,3 +35,9 @@ func nightLeft(it buffer.Item) string {
 	}
 	return "draft made at night: " + note
 }
+
+// digestGone answers `digest`, which counted a week and drew it, up to v0.8.
+func digestGone() *api.Error {
+	return api.Errorf(api.CodeUsage, "%s is gone, and so is its picture", brand.Cmd("digest")).
+		Hint("%s says what waits now, and the history of the project says what was done", brand.Cmd("prime", "--overview"))
+}

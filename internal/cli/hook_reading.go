@@ -23,16 +23,15 @@ import (
 
 // readingCommands only show something.
 // add is beside them: "Note this" is a wish that the turn has carried out.
-var readingCommands = []string{"check", "show", "prime", "ready", "digest", "version", "help", "add"}
+var readingCommands = []string{"check", "show", "prime", "ready", "version", "help", "add"}
 
 // listingOptions are what may follow a command that lists what Bycatch holds. nil
 // allows anything, and a list needs one of its words unless it has the empty one. A plain prime is left out:
 // some projects have every session run it first.
 var listingOptions = map[string][]string{
-	"sort":   {"", "--all", "--json"},
-	"prime":  {"--overview", "--caught"},
-	"digest": nil,
-	"ready":  nil,
+	"sort":  {"", "--all", "--json"},
+	"prime": {"--overview"},
+	"ready": nil,
 }
 
 // editingTools change a file.

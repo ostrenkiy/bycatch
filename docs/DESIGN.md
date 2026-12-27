@@ -299,14 +299,13 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--login ADDRESS] [--everywhere on\|off] [--here [--apart]] [--projects] [--let-in PATH]… [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]] [--caught [--since DURATION]]` |
+| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]]` |
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
 | `lookback` | `[PROJECT [--until TIME]] [--days N] [--all]`, `--part N` |
-| `digest` | `[--since DURATION] [--picture FILE [--caption TEXT]]` |
 | `export` | (no arguments; writes out what is in the old task tracker) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR]` |
 | `login` | `[ADDRESS] [--name NAME] [--no-browser]` |
@@ -521,7 +520,7 @@ nothing, exits 0 always. It gives itself 4 s with `--harness claude-code` and 2.
 the inbox without a prompt on every call, and they are as narrow as that purpose:
 
 - Commands: `prime`, `add`, `show`, `groom`, `homes`, `check`. Not `init` (rewrites project configuration),
-  `serve` (opens a port), `digest` and `export` (nothing a session needs) or
+  `serve` (opens a port), `export` (nothing a session needs) or
   `sort` as a whole: those are a person's actions and keep prompting, unless a person allows one in settings of their own.
 - Of `sort`: the forms that send nothing: the bare list, `--help`, and what begins with `--show`,
   `--ask`, `--done` or `--drop`, each of which is refused beside `--send`. Without them the question at the end of a turn
@@ -1252,18 +1251,6 @@ in the rules file and prints what to set in the app. Nothing is scheduled before
 - A grooming by hand works at any time, and the next period counts from it.
 - While the run comes by, the brief offers nothing. When it stays away for twice its period, the offer is back.
 
-### What was caught
-
-`bycatch prime --caught` answers "what did I catch this week?" (issue 138), and `bycatch digest` says the same.
-It asks the inbox for the items that were noted or sorted since then, and counts: how many were noted and what became
-of them, which adds up; what left in this time and was older; where home was; what is in the net now. A clean-up in this time gets a line of its own, how many items there were before and after: it is read from the lists
-that the clean-ups of this computer keep beside the inbox, and one that was taken back whole is left out. Text of a sorted
-item is gone, so there is none to show. What an entry came to at its home is not asked, and the answer says so.
-
-`digest --picture FILE` draws the net with a mesh filled for each catch, up to 240, and the numbers (`internal/picture`). The package gets
-numbers and the line of `--caption`, never an item. It writes a new file only, and nothing leaves the
-computer. Only `digest` does this: a session may run `prime` without asking, and that has to stay a command that reads.
-
 ### Notes in the chat
 
 People settle their notes in the chat and in their own words, and mostly open no list for it. So whatever
@@ -1549,7 +1536,7 @@ The brief, `sort` (with `--json` as `asleep`), and the overview all go by this (
   or came back, what has a draft of the old night shift, the clean-up that was prepared, and what the session itself noted.
 - Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
 - Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
-  `prime --caught` counts them, and the note that fits a file is looked for among all.
+  and the note that fits a file is looked for among all.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
 - A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
   say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later". The inbox remembers this, among
@@ -1633,7 +1620,7 @@ the person who decided.
 - **Not after a list.** A reply that puts notes to the person (`◈`) would only be sent a second time, so the look back
   waits for the end of a later turn (issue 281). It also rests for five minutes in the session that ran `setup --here`.
 - **Not after a question to Bycatch.** A turn that only read through it, or that began with the list of the notes (`sort`,
-  `prime --overview`, `digest`) and edited no file, was one, such as "What comes first?". The look back waits then too
+  `prime --overview`) and edited no file, was one, such as "What comes first?". The look back waits then too
   (issue 318). This is read in the records of Claude Code and Codex, whose formats nobody promises: in one that is not known it comes all the same.
 - **Again after four hours,** counted from the last question, in a session that goes on. Only what
   came since then counts: the last message, or as much more in the record, or a new reply in it.

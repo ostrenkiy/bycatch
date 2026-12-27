@@ -127,7 +127,7 @@ func TestAttachACloneThatCarriesTheNameOfAProject(t *testing.T) {
 	// The session's commands: reads and writes alike are refused before the inbox is
 	// opened, exit 5, with nothing on stdout.
 	for _, args := range [][]string{
-		{"sort"}, {"sort", "B-1"}, {"prime"}, {"prime", "--overview"}, {"digest"}, {"groom"}, {"export"},
+		{"sort"}, {"sort", "B-1"}, {"prime"}, {"prime", "--overview"}, {"groom"}, {"export"},
 		{"sort", "B-1", "--drop"}, {"sort", "B-2", "--done"},
 	} {
 		r := clone.Run(args...).Exit(api.ExitRefused)
@@ -164,7 +164,7 @@ func TestAttachACloneThatCarriesTheNameOfAProject(t *testing.T) {
 		}
 		attachShowsNothing(t, "the session-start hook with the variable set", r, owner)
 	}
-	for _, args := range [][]string{{"sort"}, {"prime"}, {"export"}, {"digest"}, {"sort", "B-1", "--drop"}} {
+	for _, args := range [][]string{{"sort"}, {"prime"}, {"export"}, {"sort", "B-1", "--drop"}} {
 		r := clone.Run(args...).Exit(api.ExitRefused)
 		if r.Stdout != "" || !strings.HasPrefix(r.Stderr, "error: "+named+"\n") {
 			t.Errorf("%s in the clone with %s set:\n--- stdout\n%s--- stderr\n%s", convLine(args), project.EnvProject, r.Stdout, r.Stderr)

@@ -31,7 +31,17 @@ func TestNightSaysThatItIsGone(t *testing.T) {
 	}
 }
 
-// What it left is a person's to settle, and is not lost with the command.
+func TestDigestSaysThatItIsGone(t *testing.T) {
+	x := onLoopWith(t)
+	for _, args := range [][]string{{"digest"}, {"digest", "--picture", "week.png"}} {
+		r := x.run(args...)
+		if r.Code != api.ExitUsage || !strings.Contains(r.Stderr, "is gone") || !strings.Contains(r.Stderr, brand.Cmd("prime", "--overview")) {
+			t.Errorf("%v: exit %d\n%s", args, r.Code, r.Stderr)
+		}
+	}
+}
+
+// What the night left is a person's to settle, and is not lost with the command.
 func TestWhatTheNightLeftStaysInView(t *testing.T) {
 	for want, n := range map[string]buffer.Night{
 		"":                                      {State: buffer.NightLet, By: "ana"},

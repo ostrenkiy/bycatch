@@ -889,20 +889,6 @@ var convRows = []convRow{
 			fail: convBy(s.b, "groom", "--every", "sometimes"), class: api.CodeUsage,
 		}
 	}},
-	{"digest", func(s *convStage) convPair {
-		loopNote(s.t, s.a, "Rotate the staging token")
-		var res loop.Caught
-		return convPair{
-			ok: convBy(s.ana, "digest"), into: &res,
-			seen: func() error {
-				if !res.Until.Equal(s.w.Now()) || res.Noted != 1 || res.Open != 1 {
-					return fmt.Errorf("want one leftover caught up to %v and still there, got %+v", s.w.Now(), res)
-				}
-				return nil
-			},
-			fail: convBy(s.ana, "digest", "--since", "yesterday"), class: api.CodeUsage,
-		}
-	}},
 	{"version", func(s *convStage) convPair {
 		var res api.VersionResult
 		return convPair{
@@ -1462,9 +1448,6 @@ var convMistakes = []convMistake{
 	{"a command there is not", api.CodeUsage, func(s *convStage) convScene {
 		id := loopNote(s.t, s.a, "Rotate the staging token")
 		return convScene{convCall: convBy(s.b, "close", id), message: []string{"close"}}
-	}},
-	{"a digest with a window that is no duration", api.CodeUsage, func(s *convStage) convScene {
-		return convScene{convCall: convBy(s.ana, "digest", "--since", "yesterday"), message: []string{"--since", "yesterday"}}
 	}},
 
 	// --- the caller's surroundings ------------------------------------------------------

@@ -167,7 +167,7 @@ func pluginHooks(program string) []hookEntry {
 
 // everydayCommands are the commands a session uses routinely. Only these run without a
 // prompt. The others stay a person's decision: init and setup rewrite configuration, serve
-// opens a port, digest prints everything a project keeps; hook is run by the harness, not by a
+// opens a port, export prints everything a project keeps; hook is run by the harness, not by a
 // session, and version changes nothing.
 //
 // sort is among them only in the forms that send nothing (sortWays): `sort --send` can put an
@@ -371,7 +371,7 @@ func wholeCommand(rule string) bool {
 // personCommands are the commands besides `sort` that init leaves out of the allow rules
 // because of what they do (everydayCommands says what that is). `sort` has a remark of its
 // own (allowsSort).
-var personCommands = []string{"init", "setup", "serve", "digest", "export", "hook"}
+var personCommands = []string{"init", "setup", "serve", "export", "hook"}
 
 // coversPersonCommand reports whether an allow rule lets one of the personCommands run
 // without spelling it out: `Bash(bycatch se*)`, or `Bash(bycatch * --json)`. Like allowsSort it

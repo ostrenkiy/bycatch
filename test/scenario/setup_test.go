@@ -201,7 +201,7 @@ func TestAMadeUpAddressReadsNothingFromTheServer(t *testing.T) {
 			t.Errorf("%s: the start of a session does not say what a person can do:\n%s", when, start.Stdout)
 		}
 		runs := []bintest.Result{start, attachHook(t, made, "stop", made.Dir), attachHook(t, made, "session-end", made.Dir)}
-		for _, line := range []string{"sort", "sort --json", "sort --show B-1", "sort --mine", "sort --done B-1", "sort --drop B-1", "prime", "prime --overview", "prime --caught", "prime --mine", "groom", "lookback"} {
+		for _, line := range []string{"sort", "sort --json", "sort --show B-1", "sort --mine", "sort --done B-1", "sort --drop B-1", "prime", "prime --overview", "prime --mine", "groom", "lookback"} {
 			runs = append(runs, made.Run(strings.Fields(line)...))
 		}
 		// Its own note waits, and is no yes. After a no there is none.

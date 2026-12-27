@@ -291,6 +291,9 @@ func (a *App) route(ctx context.Context) (name string, rest []string, e *api.Err
 	if first == "night" {
 		return "", nil, nightGone()
 	}
+	if first == "digest" {
+		return "", nil, digestGone()
+	}
 	if strings.HasPrefix(first, "-") {
 		// A flag in front of the command: say what comes first rather than guess.
 		for _, arg := range rest {
