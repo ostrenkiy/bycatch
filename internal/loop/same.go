@@ -6,7 +6,6 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -98,15 +97,15 @@ func (l *Loop) Same(ctx context.Context, id, older int64) (Result, error) {
 	pointer := same + was.Ref
 	if !it.Open() {
 		if it.Pointer != pointer {
-			return gone(it, "")
+			return l.gone(it, "")
 		}
-		return gone(it, buffer.Dropped)
+		return l.gone(it, buffer.Dropped)
 	}
 	if err := l.guard(it, guardLeaves); err != nil {
 		return Result{}, err
 	}
 	if !was.Open() {
-		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", was.Ref, left(was)).
+		return Result{}, api.Errorf(api.CodeConflict, "%s left the buffer before: %s", was.Ref, l.left(was)).
 			Hint("if that settles %s too, take it out: %s; otherwise sort it by itself", it.Ref, brand.Cmd("sort", "--drop", it.Ref))
 	}
 	for _, e := range []buffer.Item{it, was} {
@@ -115,14 +114,14 @@ func (l *Loop) Same(ctx context.Context, id, older int64) (Result, error) {
 				Hint("sort %s by itself, and name %s in its reason or to the person", it.Ref, was.Ref)
 		}
 	}
-	text := again(it, l.Now)
+	text := l.again(it)
 	if !strings.Contains(was.Why, text) { // a repeat, after the second step went wrong
 		if utf8.RuneCountInString(was.Why)+1+utf8.RuneCountInString(text) > MaxWhy {
 			return Result{}, api.Errorf(api.CodeRefused, "%s has no room for what %s says: a reason has %d characters at most", was.Ref, it.Ref, MaxWhy).
 				Hint("keep both, and sort %s by itself", it.Ref)
 		}
 		if was, err = l.Buffer.Update(ctx, older, buffer.Change{Again: text, AgainAt: l.Now, Holder: l.ownHold()}); err != nil {
-			return Result{}, changedSince(err)
+			return Result{}, l.changedSince(err)
 		}
 	}
 	res, err := l.close(ctx, id, buffer.Dropped, pointer)
@@ -150,8 +149,8 @@ func stands(it buffer.Item) string {
 }
 
 // again is all that an item says, as it goes under the reason of the older one.
-func again(it buffer.Item, now time.Time) string {
-	text := "Noted again on " + now.UTC().Format(time.DateOnly) + ": " + it.Title + "\n" + it.Why
+func (l *Loop) again(it buffer.Item) string {
+	text := "Noted again on " + l.Day(l.Now) + ": " + it.Title + "\n" + it.Why
 	if it.DoneWhen != "" {
 		text += "\nDone when: " + it.DoneWhen
 	}

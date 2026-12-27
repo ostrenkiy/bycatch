@@ -119,6 +119,7 @@ func (t Tally) Read() (out Tallied) {
 type GroomDue struct {
 	Items  int       `json:"items"`            // went home from this machine, or stand at Place
 	Since  time.Time `json:"since,omitzero"`   // zero where nothing was groomed yet
+	Day    string    `json:"-"`                // the day of Since where the caller is
 	Asleep int       `json:"asleep,omitempty"` // so many notes sleep in the inbox; nothing else is set then
 	Place  string    `json:"place,omitempty"`  // a place on this machine that holds them and was never groomed
 
@@ -161,7 +162,7 @@ func (l *Loop) groomDue(ctx context.Context, t Tallied, most int) *GroomDue {
 	case most <= 0:
 		return nil
 	case t.Items >= most:
-		return &GroomDue{Items: t.Items, Since: t.Since}
+		return &GroomDue{Items: t.Items, Since: t.Since, Day: l.Day(t.Since)}
 	case !t.Since.IsZero() || l.Homes == nil:
 		return nil
 	}
@@ -209,7 +210,7 @@ func (l *Loop) Skip(ctx context.Context, t Tallied) (string, error) {
 		}
 		for _, it := range items {
 			if it.Ref == t.Proposal {
-				return "the proposal of " + t.Prepared.Format(time.DateOnly) + " (" + it.Ref + ") is not settled yet", nil
+				return "the proposal of " + l.Day(t.Prepared) + " (" + it.Ref + ") is not settled yet", nil
 			}
 		}
 	}
@@ -221,7 +222,7 @@ func (l *Loop) Skip(ctx context.Context, t Tallied) (string, error) {
 	// slack a run every week would find six days and 23 hours, and only work every other time.
 	slack := min(every/4, 24*time.Hour)
 	if since := l.Now.Sub(last); !last.IsZero() && since < every-slack {
-		return "the last one was on " + last.Format(time.DateOnly) + ", and the next is due on " + last.Add(every).Format(time.DateOnly), nil
+		return "the last one was on " + l.Day(last) + ", and the next is due on " + l.Day(last.Add(every)), nil
 	}
 	most := l.Rules.OfferAfter
 	if most <= 0 {

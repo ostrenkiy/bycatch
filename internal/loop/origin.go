@@ -26,12 +26,21 @@ const (
 //
 // It is empty where nothing is known but the day of the note itself. The lines from around the item are never in it:
 // a home can have other readers than the inbox.
-func Noticed(it buffer.Item) string {
+func (l *Loop) Noticed(it buffer.Item) string {
 	where := Where(it.Origin, func(s string) string { return "`" + strings.ReplaceAll(s, "`", "'") + "`" })
 	if where == "" && it.Origin.At.IsZero() {
 		return ""
 	}
-	return strings.TrimSpace("Noticed " + noticedAt(it).UTC().Format(time.DateOnly) + " " + where)
+	return strings.TrimSpace("Noticed " + l.noticedDay(it).Format(time.DateOnly) + " " + where)
+}
+
+// noticedDay is the day of noticedAt. A day that somebody named is kept as its noon in UTC and is the
+// same day for every reader; the time of the note is a moment, and has the caller's day.
+func (l *Loop) noticedDay(it buffer.Item) time.Time {
+	if !it.Origin.At.IsZero() {
+		return it.Origin.At.UTC()
+	}
+	return l.there(it.NotedAt)
 }
 
 func noticedAt(it buffer.Item) time.Time {
@@ -72,13 +81,13 @@ func Where(o buffer.Origin, quote func(string) string) string {
 
 // From is where an item comes from in a few words for a list: "fix/login, 24 Dec". It is empty
 // where the work is not known.
-func From(it buffer.Item, now time.Time) string {
+func (l *Loop) From(it buffer.Item) string {
 	if it.Origin.Branch == "" {
 		return ""
 	}
-	at := noticedAt(it).UTC()
+	at := l.noticedDay(it)
 	day := at.Format("2 Jan")
-	if at.Year() != now.UTC().Year() {
+	if at.Year() != l.there(l.Now).Year() {
 		day = at.Format("2 Jan 2006")
 	}
 	work, most := []rune(flat(it.Origin.Branch)), fromChars-utf8.RuneCountInString(day)-2

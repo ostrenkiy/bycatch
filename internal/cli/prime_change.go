@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -88,7 +87,7 @@ func changeText(r *rules.Rules, left loop.LeftBehind) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Noticed on %s and gone home, for the readers of its pull or merge request:\n", quote(flat(left.Branch)))
 	for _, it := range left.Items {
-		b.WriteString("  " + facts(readPlain(it.Address), loopKindName(it.Kind), "noticed "+it.Noticed.Format(time.DateOnly)) + "\n")
+		b.WriteString("  " + facts(readPlain(it.Address), loopKindName(it.Kind), "noticed "+it.Day) + "\n")
 	}
 	b.WriteString(hidden)
 	fmt.Fprintf(&b, `Tell them in one comment on that request, with the tool you use for it. No request yet? Then after you open it.

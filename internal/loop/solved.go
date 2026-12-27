@@ -46,7 +46,7 @@ func (l *Loop) Solved(ctx context.Context, id int64, proof string) (Result, erro
 		return Result{}, err
 	}
 	if !it.Open() {
-		return gone(it, buffer.Done)
+		return l.gone(it, buffer.Done)
 	}
 	if !it.Proposed() {
 		if err := l.guard(it, guardLeaves); err != nil {
@@ -60,10 +60,10 @@ func (l *Loop) Solved(ctx context.Context, id int64, proof string) (Result, erro
 	sorted, err := l.Buffer.Sort(ctx, id, buffer.Sorting{Outcome: buffer.Done, Pointer: solved + proof, At: l.Now, Keep: l.keepUntil(), Holder: l.ownHold()})
 	var before *buffer.SortedError
 	if errors.As(err, &before) {
-		return gone(before.Item, buffer.Done)
+		return l.gone(before.Item, buffer.Done)
 	}
 	if err != nil {
-		return Result{}, changedSince(err)
+		return Result{}, l.changedSince(err)
 	}
 	res := Result{Item: sorted}
 	if it.Proposed() && !l.person() {

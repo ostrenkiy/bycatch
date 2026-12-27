@@ -98,16 +98,12 @@ func runLookback(c *Context) error {
 		}
 		name, days, until = open.Dir, open.Days, open.Until
 	}
-	zone := c.app.Zone
-	if zone == nil {
-		zone = time.Local
-	}
 	req := lookback.Request{
 		Places: record.Places(c.Env),
 		Since:  until.Add(-time.Duration(days) * 24 * time.Hour),
 		Until:  until,
 		Only:   name,
-		Zone:   zone,
+		Zone:   c.zone(),
 	}
 	// The session that asks has its own words before it. Only the id matters here, and it is the
 	// same in every directory.
@@ -118,7 +114,7 @@ func runLookback(c *Context) error {
 	if err != nil {
 		return err
 	}
-	run := lookbackRun{c: c, days: days, until: until, zone: zone, survey: s}
+	run := lookbackRun{c: c, days: days, until: until, zone: c.zone(), survey: s}
 	if name == "" {
 		return run.list()
 	}

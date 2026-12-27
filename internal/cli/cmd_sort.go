@@ -450,7 +450,7 @@ func sortDroppedText(l *loop.Loop, items []buffer.Item) string {
 	var b strings.Builder
 	b.WriteString(facts(brand.Title+" leftovers", plural(len(items), "dropped item", "dropped items")+" that can be brought back") + "\n")
 	for _, it := range items {
-		b.WriteString("  " + facts(it.Ref+"  "+title(it.Title), "dropped "+ago(l.Now, it.SortedAt), "kept until "+it.KeptUntil.Format(time.DateOnly)) + "\n")
+		b.WriteString("  " + facts(it.Ref+"  "+title(it.Title), "dropped "+ago(l.Now, it.SortedAt), "kept until "+l.Day(it.KeptUntil)) + "\n")
 		if why := readPlain(it.Why); why != "" {
 			b.WriteString("      why: " + cut(why, sortWhyChars) + "\n")
 		}
@@ -614,10 +614,10 @@ func sortItemText(l *loop.Loop, it buffer.Item) string {
 		noted += ", with the key of " + readPlain(it.By)
 	}
 	if !it.Open() {
-		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+it.SortedAt.Format(time.DateOnly), loopKindName(it.Kind), noted) + "\n")
+		b.WriteString(facts(it.Ref, loopLeft(it)+" on "+l.Day(it.SortedAt), loopKindName(it.Kind), noted) + "\n")
 		line("owner", flat(it.Owner))
 		if !it.KeptUntil.IsZero() {
-			line("text kept", "until "+it.KeptUntil.Format(time.DateOnly)+" at the latest")
+			line("text kept", "until "+l.Day(it.KeptUntil)+" at the latest")
 		}
 		line("noticed", sortNoticed(it))
 		line("before", sortFormer(it))
