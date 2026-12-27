@@ -2,6 +2,8 @@
 
 2026-12-25 · Owner: ostrenkiy
 
+> **Replaced in part on 2026-12-27:** the test note and the suggestions are gone, and the agent asks one question instead. Homes are still chosen in the chat, and the last point below still holds. [Bycatch becomes small](2026-12-27-bycatch-becomes-small.md) says why.
+
 ostrenkiy chose on 2026-12-25 to choose homes in the chat and not on a page: one message with a suggestion for each kind,
 an answer in their own words, then a test note to each home (issue 130). How it is done was chosen by Claude while
 building it, not yet confirmed:

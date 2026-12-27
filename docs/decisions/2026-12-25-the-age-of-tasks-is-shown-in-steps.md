@@ -2,6 +2,8 @@
 
 2026-12-25 · Owner: ostrenkiy
 
+> **Replaced on 2026-12-26:** `bycatch health` is gone. [The health check is removed](2026-12-26-the-health-check-is-removed.md) says why.
+
 Every task that was open and unchanged for 30 days was a finding. On ten real public projects that were 95% of 8,899 tasks, so it said
 nothing. The owner said yes to showing the age in steps (issue 269).
 

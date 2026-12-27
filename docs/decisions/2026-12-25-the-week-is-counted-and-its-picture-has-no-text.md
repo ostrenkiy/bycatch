@@ -1,5 +1,7 @@
 # The week is counted, and its picture has no text of a note
 
+> **Replaced on 2026-12-27:** the weekly count and its picture are gone. [Bycatch becomes small](2026-12-27-bycatch-becomes-small.md) says why.
+
 25 December 2026, decided by ostrenkiy: people do not notice what never gets lost any more, so Bycatch says on request what it
 caught in a week, in three lines in the chat, with a picture to share as an extra (issue 138). The choices below were made while building it.
 

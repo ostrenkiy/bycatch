@@ -2,6 +2,8 @@
 
 2026-12-25 · Owner: ostrenkiy
 
+> **Replaced in part on 2026-12-27:** the panel is gone. The line above the prompt stays. [Bycatch becomes small](2026-12-27-bycatch-becomes-small.md) says why.
+
 ostrenkiy chose the idea on 2026-12-25 (issue 129) and liked the line "2 in the net" in a trial on their computer. After
 seeing the first panel they decided the same day:
 
