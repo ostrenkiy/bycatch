@@ -25,7 +25,8 @@ In Codex, trust the hooks of the plugin once more after the update, because one 
 Drafts that it left still stand with their notes. If your agent app runs `bycatch night --next` on a schedule, delete that schedule: the command now only says that it is gone.
 
 **A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only
-made a note about it. The same goes for a task that you have decided against, or that your project's own documents rule out. A clean-up of the whole list still waits for your yes.
+made a note about it. The same goes for a task that you have decided against, or that your project's own documents rule out.
+A task that is not committed to Git yet is only marked as closed and never deleted, so each one can come back. A clean-up of the whole list still waits for your yes.
 
 **Your agent knows that the list should stay short.** At most six open tasks may be things that agents found. After that, your agent tells you about a new one at the top of its
 message and doesn't file it. What you ask for is never counted. A question waits in the net only if work waits for your answer; any other one your agent asks once in the chat.
