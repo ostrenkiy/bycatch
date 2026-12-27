@@ -7,6 +7,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
+	"github.com/ostrenkiy/bycatch/internal/record"
 )
 
 // A person says yes or no to what was prepared (package loop, yes.go). The word can be for many
@@ -68,6 +69,11 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		say = l.Approve
 	}
 	one := func(id int64) (loop.Result, error) {
+		if yes {
+			if err := sortNobodySaid(c, l, id); err != nil {
+				return loop.Result{}, err
+			}
+		}
 		res, err := say(c.Context(), id, by)
 		if err == nil {
 			sortTally(c, l, res)
@@ -119,6 +125,23 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		return &exitError{code: code}
 	}
 	return nil
+}
+
+// sortNobodySaid keeps an agent from passing on a yes that nobody can have given: this session noted the item itself, and
+// the person has said nothing in it since. Only what the session's record shows for certain counts. Where there is no
+// record, or the word comes from another session or another computer, it is taken as before.
+func sortNobodySaid(c *Context, l *loop.Loop, id int64) error {
+	if l.Who.Kind == api.KindPerson {
+		return nil
+	}
+	it, err := l.Show(c.Context(), id)
+	if err != nil || !it.Open() || !it.Proposed() || it.Session != l.Who.Session ||
+		!record.SilentSince(record.Find(c.Env, l.Who.Session, c.Now()), it.NotedAt, c.Now()) {
+		return nil // what is wrong with it is said where the yes is recorded
+	}
+	return api.Errorf(api.CodeRefused, "you noted %s after the person's last message, so they have not seen it and cannot have said yes to it", it.Ref).
+		Hint("a wish to note something is no yes to filing it: put it to them at the end of your reply, and it waits here until they answer").
+		Hint("pass their word on after their next message: %s", brand.Cmd("sort", it.Ref, "--yes", "--by", "NAME"))
 }
 
 // sortTally counts an item that went home, for the offer of a grooming.

@@ -65,7 +65,7 @@ Before you update:
 **Fixed**
 
 - **"Note this for later" is no yes to filing.** Where tasks wait for your yes, an agent could take your wish to note something as that yes and put it on the list before you had seen
-  it. It is now told to show it to you first.
+  it. Bycatch now refuses that until you have written again, and the agent shows you the task first.
 - **In Codex too, a question about your notes is answered once.** Bycatch did not recognize your message in the records that newer versions of Codex write.
 - **What you keep from a look back is noted in Codex on Windows too.** Codex there held the command back because of the bare date in it. The date and the id now stand in quotes, and where
   Codex holds a command back for its spelling, Bycatch tells your agent how to write it.

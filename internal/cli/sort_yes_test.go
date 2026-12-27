@@ -3,8 +3,10 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -219,5 +221,92 @@ func TestTheEndOfATurnNamesWhatWasClosed(t *testing.T) {
 	contains(t, "closed on the way", says("One more is closed.", true), "Stock can go below zero")
 	if q := says("Closed as solved: \"Stock can go below zero\" (5f9716e).", true); q != "" {
 		t.Errorf("it is named now:\n%s", q)
+	}
+}
+
+// The tries on the MacBook: "note this for later" was noted, prepared and filed in one go, with a yes in the person's name.
+func TestAYesThatNobodyCanHaveGivenIsRefused(t *testing.T) {
+	const session = "0a1b2c3d-1111-2222-3333-444455556666"
+	line := func(at time.Time, fields map[string]any) string {
+		fields["timestamp"] = at.UTC().Format("2006-01-02T15:04:05.000Z")
+		return readFixHookJSON(t, fields)
+	}
+	said := func(at time.Time, text string) string {
+		return line(at, map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+	}
+	uses := func(at time.Time, tool string) string {
+		return line(at, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "tool_use", "name": tool, "input": map[string]any{}}}}})
+	}
+	answered := func(at time.Time) string {
+		return line(at, map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "tool_result", "content": "ok"}}}})
+	}
+	codex := func(at time.Time, kind string, payload map[string]any) string {
+		return line(at, map[string]any{"type": kind, "payload": payload})
+	}
+	now := newTestCLI(t).Now
+	before, after := now.Add(-30*time.Second), now.Add(20*time.Second)
+	wish := said(before, "note this for later: let people pay by invoice")
+	codexWish := codex(before, "event_msg", map[string]any{"type": "user_message", "message": "note this for later"})
+	codexRuns := codex(after, "response_item", map[string]any{"type": "function_call", "name": "exec_command", "arguments": "{}"})
+
+	for name, tt := range map[string]struct {
+		record  []string
+		codex   bool
+		refused bool
+		change  func(x *testCLI)
+	}{
+		"in the same turn":            {record: []string{wish, uses(before, "Bash"), answered(after)}, refused: true},
+		"after a hook spoke":          {record: []string{wish, answered(after), said(after, "Stop hook feedback:\nBycatch: a note waits")}, refused: true},
+		"a helper was told something": {record: []string{wish, line(after, map[string]any{"type": "user", "isSidechain": true, "message": map[string]any{"content": "look"}})}, refused: true},
+		"in Codex":                    {codex: true, record: []string{codexWish, codexRuns}, refused: true},
+
+		"the next message":         {record: []string{wish, answered(after), said(after, "yes to 1")}},
+		"with a picture":           {record: []string{wish, line(after, map[string]any{"type": "user", "message": map[string]any{"content": []any{map[string]any{"type": "image"}}}})}},
+		"typed in between":         {record: []string{wish, line(after, map[string]any{"type": "attachment", "attachment": map[string]any{"type": "queued_command", "prompt": "yes"}})}},
+		"typed and still waiting":  {record: []string{wish, line(after, map[string]any{"type": "queue-operation", "operation": "enqueue"})}},
+		"written by a program":     {record: []string{wish, line(after, map[string]any{"type": "user", "isMeta": true, "message": map[string]any{"content": "<message>yes</message>"}})}},
+		"chosen on a card":         {record: []string{wish, uses(after, "AskUserQuestion"), answered(after)}},
+		"after a summary":          {record: []string{wish, line(after, map[string]any{"type": "system", "subtype": "compact_boundary"})}},
+		"the note is older":        {record: []string{said(after, "put 1 on the list")}},
+		"no message in the record": {record: []string{answered(after)}},
+		"an unreadable record":     {record: []string{wish, "{"}},
+		"no record":                {},
+		"in Codex, the next message": {codex: true, record: []string{codexWish, codexRuns,
+			codex(after, "response_item", map[string]any{"type": "message", "role": "user", "content": []any{map[string]any{"type": "input_text", "text": "yes to 1"}}})}},
+		"in a newer Codex": {codex: true, record: []string{codexWish, codexRuns,
+			codex(after, "event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "UserMessage", "content": []any{}}})}},
+		"chosen on a card in Codex": {codex: true, record: []string{codexWish, codex(after, "response_item", map[string]any{"type": "function_call", "name": "request_user_input"})}},
+		"from another session":      {record: []string{wish, answered(after)}, change: func(x *testCLI) { x.Env[project.EnvSession] = "ffffffff-1111-2222-3333-444455556666" }},
+		"a person at a terminal":    {record: []string{wish, answered(after)}, change: func(x *testCLI) { x.Env[project.EnvActorKind] = "person" }},
+	} {
+		x := askCLI(t)
+		home := t.TempDir()
+		x.Env["HOME"], x.Env["USERPROFILE"], x.Env[project.EnvSession], x.Env[project.EnvActorKind] = home, home, session, "agent"
+		sortOK(t, x, "add", "Pay by invoice", "--why", "they asked")
+		sortOK(t, x, "sort", "--ask", "B-1", "--kind", "task", "--owner", "ana", "--done-when", "it runs")
+		if tt.record != nil {
+			file := filepath.Join(home, ".claude", "projects", "-shop", session+".jsonl")
+			if tt.codex {
+				file = filepath.Join(home, ".codex", "sessions", "2026", "01", "05", "rollout-2026-01-05T10-00-00-"+session+".jsonl")
+			}
+			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(strings.Join(tt.record, "\n")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		x.Now = after.Add(time.Second)
+		if tt.change != nil {
+			tt.change(x)
+		}
+		r := x.run("sort", "B-1", "--yes", "--by", "Ana")
+		if sent := len(x.home(rulestest.Tracker.Key).Sent()); (r.Code == api.ExitRefused) != tt.refused || (sent == 0) != tt.refused {
+			t.Errorf("%s: exit %d, %d sent\n%s%s", name, r.Code, sent, r.Stdout, r.Stderr)
+		}
+		if tt.refused {
+			contains(t, name, r.Stderr, "cannot have said yes", "at the end of your reply")
+			contains(t, name+", the list", sortOK(t, x, "sort"), "waiting for a person's yes")
+		}
 	}
 }
