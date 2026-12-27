@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 2700
+const leftHookChars = 2780
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -84,8 +84,10 @@ const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, s
 // leftFinished has a session take a task out of the list instead of noting that it can go. The owner
 // chose on 2026-12-27 that this needs no question, because a closed task can be opened again. An agent
 // that is not told about a task that the person has decided against leaves it there and adds a question.
+// Where a task is a file or a line, agents close it by deleting it, so one that Git has not got yet stays
+// (docs/decisions/2026-12-27-an-uncommitted-task-is-never-deleted.md).
 const leftFinished = "Close a task in the list without asking if the code proves it finished, if it is there twice, if the person has decided against it, or if the project's own documents rule it out. " +
-	"Lose nothing in it that still holds, and tell the person. "
+	"Lose nothing in it that still holds, and tell the person. Do not delete one that is not committed to Git: mark it as closed there. "
 
 // leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
 // decision into the first and noted nothing, and no other computer, person or agent saw it.
