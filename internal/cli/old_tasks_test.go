@@ -108,3 +108,10 @@ func TestOldTasksElsewhere(t *testing.T) {
 		t.Errorf("no place is chosen:\n%s", out)
 	}
 }
+
+// An agent tried to close the file of a task as if it were a note.
+func TestSortSaysHowATaskInAFileIsClosed(t *testing.T) {
+	x := oldTaskCLI(t, 1)
+	contains(t, "the check", sortOK(t, x, "prime", "--near", "walls"), closeByHand)
+	sortFails(t, x, 2, "change it yourself, as this project closes others", "sort", "--done", "todo/00.md", "--proof", "docs/decisions/5.md")
+}

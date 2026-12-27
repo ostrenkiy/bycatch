@@ -16,6 +16,9 @@ const oldTaskText = 300
 // nearWords is what an agent puts in the place of the words.
 const nearWords = "\"WHAT YOU CHANGED\""
 
+// closeByHand says how: the commands of the inbox do not reach what is on the list.
+const closeByHand = "Close it yourself, in the way others were closed there; " + brand.Name + " sort is only for notes in the inbox. "
+
 // primeNear is `prime --near`: the old tasks that the session is to check before it ends.
 func primeNear(c *Context) error {
 	l, err := c.Loop()
@@ -43,7 +46,7 @@ func oldTasks(c *Context, l *loop.Loop) string {
 	if !c.Has("near") {
 		return "If you changed something in the project here, run " + brand.Cmd("prime", "--near", nearWords) + " now, with a few words on it, and do what it says before you go on. It names a few old tasks to check.\n"
 	}
-	const close = leftFinished + "Do the same with other open tasks that you have read in this session. " +
+	const close = leftFinished + closeByHand + "Do the same with other open tasks that you have read in this session. " +
 		"Name each one you closed in your last message, with what shows it, and say nothing about the others.\n"
 	if kind.Home == rules.HomeAgent {
 		return "Old tasks to check before you go on. In " + cut(flat(rules.Shown(kind.Place)), 120) + ", search the open tasks for two or three words on what you changed, and read at most 3 that you have not read yet. " +

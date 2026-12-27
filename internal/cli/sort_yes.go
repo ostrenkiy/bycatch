@@ -51,7 +51,13 @@ func sortIDs(c *Context, l *loop.Loop, words []string) ([]int64, error) {
 	return ids, nil
 }
 
+// An agent that had found a finished task in a file tried to close the file here, and then read two help
+// texts to find out how (issue 409).
 func sortNoID(word string) *api.Error {
+	if strings.ContainsAny(word, `/\`) {
+		return usagef("%s is not the id of a leftover, and only leftovers in the inbox are sorted here", quote(word)).
+			Hint("to close a task that is a file or a line, change it yourself, as this project closes others: a folder for closed ones, a mark, or taking it out")
+	}
 	return usagef("%s is not the id of a leftover", quote(word)).
 		Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
 }
