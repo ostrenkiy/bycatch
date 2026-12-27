@@ -43,15 +43,12 @@ var importsCore = []string{
 	// The loop: the buffer of leftovers, the rules file, the operations, the contract
 	// for homes and the home that is a Markdown file. None of them starts a process.
 	"internal/buffer", "internal/inbox", "internal/rules", "internal/loop", "internal/home", "internal/home/markdown", "internal/home/watch",
-	// What a project uses is read from its files, and nobody is asked.
-	"internal/advise",
 	// The list of homes with its adapters.
 	"internal/homes",
 	// The look back reads the records of sessions on this computer, and what it reads is private.
 	"internal/record", "internal/secret", "internal/lookback",
 	// The accounts of a server for several people. The pages on top of them serve http.
 	"internal/account",
-	// The picture of a week: made on the computer, and sent nowhere.
 }
 
 // importsDriver is the SQLite driver. DESIGN section 1: "Third-party modules:

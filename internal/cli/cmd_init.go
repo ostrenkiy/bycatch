@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/ostrenkiy/bycatch/internal/advise"
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
@@ -51,8 +50,8 @@ Gives this repository an inbox: {file}, {rules} (the kinds
 of note and where each goes), the skill, a block in AGENTS.md, allow rules, and
 four hooks, the same for both: session start, a file (reminds a
 long session), stop (asks to sort leftovers) and session end.
-Looks at what the project uses and advises where each kind of item goes. The
-person chooses, at a terminal or with these; run again to record a choice:
+A person chooses where each kind of item goes, at a terminal or with these;
+run again to record a choice:
 
   --home KIND=HOME  {homes}
   --tasks HOME      the same for tasks and ideas; --decisions: decisions, facts
@@ -146,12 +145,11 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join bo
 		opts.Project = was.Project // its notes are there already
 	}
 	opts.Root = c.Dir
-	var report advise.Report
 	if opts.AskFirst, err = initAskFirst(c); err != nil {
 		return err
 	}
 	var asked []string
-	if choices, asked, report, err = initHomes(c, pre, choices); err != nil {
+	if choices, asked, err = initHomes(c, pre, choices); err != nil {
 		return err
 	}
 	if opts.AskFirst == nil {
@@ -163,7 +161,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join bo
 		if err != nil {
 			return err
 		}
-		res.Homes = initHomesResult(c, choices, report)
+		res.Homes = initHomesResult(c, choices)
 		res.Next = append(res.Next, initAskHint(c, opts)...)
 		return initPrint(c, res)
 	}
@@ -220,7 +218,7 @@ func initInstall(c *Context, opts setup.Options, choices []rules.Choice, join bo
 			res.Next = append(res.Next, fmt.Sprintf(
 				"The inbox of this repository is on the server that %s names.", project.EnvServer))
 		}
-		res.Homes = initHomesResult(c, choices, report)
+		res.Homes = initHomesResult(c, choices)
 		res.Next = append(res.Next, initAskHint(c, opts)...)
 	}
 	if now := initWas(c); now != nil {

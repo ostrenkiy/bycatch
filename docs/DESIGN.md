@@ -34,8 +34,7 @@ internal/home     the loop: the contract for homes; markdown below it is the ada
                   starts the browser for a sign-in, another copy of Bycatch for its version, and Codex to
                   ask which hooks are trusted
 internal/loop     the loop: what happens to a leftover, behind the command line
-internal/homes    the loop: the one list of homes, with what each offers and its adapter
-internal/advise   the loop: what a kind needs, what a project uses, and the advice of `init`
+internal/homes    the loop: the one list of homes that Bycatch does something about, with its adapter
 internal/cli      argument parsing, help, the sanitising writer, text and JSON rendering, exit codes
 internal/oldtracker  reads what the task tracker of up to v0.6 left on a computer, and changes nothing
 internal/bintest  test harness: build the binary once, run it as an actor, both modes, fake clock
@@ -49,7 +48,7 @@ the working directory or the wall clock.
 Dependency rules (tests enforce each):
 
 - No package of this module among `api`, `store`, `rank`, `oldtracker`, `setup`, `project`,
-  `account`, `buffer`, `rules`, `loop`, `picture`, `advise`, `homes`, `home` and
+  `account`, `buffer`, `rules`, `loop`, `homes`, `home` and
   `home/markdown` imports `net`, `net/http` or `os/exec`, and `net/http` is in none of their
   import closures. The SQLite driver links `net` and `os/exec` into `store` (and so into what
   uses it) through its C runtime; that is the driver's own code. Only `server`, `service`, `account/web`, `connector`, `limit` and
@@ -61,7 +60,7 @@ Dependency rules (tests enforce each):
   start processes.
 - `cli` never imports `store`: `buffer` and `account` own their files, and give `version` the format.
 - Third-party modules: `modernc.org/sqlite` (driver), `github.com/spf13/pflag` (flags after
-  positional arguments), `golang.org/x/image` (shapes and letters of `picture`), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
+  positional arguments), `github.com/BurntSushi/toml` (`.bycatch.toml`, read by `project` under a
   4 KiB cap, and `.bycatch.rules.toml`, read by `rules` under one of 8 KiB, and the settings of `service`), and `golang.org/x/sys`
   (terminal detection). `setup` reads TOML with a linear reader of its own and uses the
   library only in its tests, because the library's cost grows faster than the input on hostile
@@ -304,7 +303,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
-| `homes` | `[--with TOOL]… \| --test [KIND]… \| --seen ADDRESS --read TITLE --site NAME [--left WORDS]` |
+| `homes` | – |
 | `lookback` | `[PROJECT [--until TIME]] [--days N] [--all]`, `--part N` |
 | `export` | (no arguments; writes out what is in the old task tracker) |
 | `serve` | `[--addr HOST:PORT] [--token-file FILE] [--data DIR]` |
@@ -789,82 +788,23 @@ The file is read strictly, because it is committed and may be somebody else's: a
 of at most 8 KiB, every key known, every path inside the repository. What it says in words is
 printed on one line and cut at 200 characters.
 
-### What makes a home fit
-
-A home is judged by what it offers, and whatever its name: Linear, Jira and GitHub Issues are
-trackers, Notion and Confluence are wikis, and a database with a status in Notion is as good as a
-tracker for what the work closes. The first three questions decide whether a kind fits,
-the fourth depends on the people, and the last three say how to treat the home.
-
-1. **How does an item end there?** By the work that settles it, by hand, or never.
-2. **How does it reach its reader?** Through a list of what is open, a mention, a search, beside
-   the code, or by loading itself into a session.
-3. **One copy for everybody, or one with every branch?**
-4. **Who can read it?**
-5. **When is it safe?** On arrival; later, and Bycatch can check; or Bycatch cannot check. The words are those
-   of "When an item is safe", below, by which the loop keeps its copies.
-6. **What can a program ask it later?**
-7. **Can two branches or two people add at the same moment** without a conflict?
-
-| What it offers | Ends | Reaches its reader by | Copy | Read by | Safe | Can be asked for | Adding together |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| A tracker | by the work | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, labels, dates | yes |
-| A wiki | by hand | mentions, search | one | whoever has access to it | on arrival | owner, last change | yes |
-| A database in a wiki, with a status | by the work; without the status field, never | lists, mentions, search | one | whoever has access to it | on arrival | state, owner, last change | yes |
-| One file in the repository | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the entry | no: both add at the same spot |
-| A folder, one file for each | never | lying beside the code | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | the day and owner in the file | yes |
-| The instruction file | never | loading in every session | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | its size | no |
-| A skill | never | loading when the job matches | one in each branch | whoever has the repository | once on the main branch, which Bycatch can check | nothing | yes |
-| The buffer | by an answer | the brief of the next session | one on each machine | sessions on that machine | on arrival, on one disk | everything | yes |
-| A tool Bycatch does not know | – | – | – | – | Bycatch cannot check | – | – |
-
-| What a kind needs | To end | To reach | Copy |
-| --- | --- | --- | --- |
-| task | by the work | whoever looks for what to do next: a list | one |
-| idea | at least by hand | whoever decides what comes next: a list or a mention | one |
-| question | by an answer | one person, soon | one |
-| decision, fact | never: closed must not look like over | whoever changes what it is about: beside the code | any; with the code if it is about the code |
-| rule | never | every session, before any work | with the code |
-| procedure | never | whoever does that job | with the code |
-| plan | with its change | whoever makes that change | with that change |
-
-A home that meets all three needs is a good fit, one that misses one is fair, and the rest is poor.
-So tasks fit a tracker or a database with a status, and neither a file nor the pages of a wiki; ideas fit
-a tracker or a wiki; decisions and
-facts fit files, are fair in a wiki, and do badly in a tracker, where a closed issue looks over.
-The rows that `init` advises on are in `internal/homes`: a tracker, a wiki,
-a database in a wiki, a file and a folder. What
-tasks, ideas, decisions and facts need is in `internal/advise`. Another question is another field of
-`Offer`. When an
-item is safe is the `Safety` of `internal/home`, which each adapter answers for itself.
-
 ### How to add a home
 
-`internal/homes` is one list, and every other package reads it: the rules file and its explanations,
-`init` with its advice and its help, `sort`, and the test of what the packages may import. A home is
-described nowhere else. A test fails when general code names one.
-
 **Any tool works without an entry**: a person names it in words, the agent puts items there, and Bycatch
-records the address. An entry is worth it when `init` is to recognise the tool and advise it.
+records the address. `internal/homes` is the one list of the homes that Bycatch does something about: files, which it writes
+itself, and GitHub, which it once did. A test fails when general code names a tool.
 
-1. **Describe it**, in one entry of `list.go`: the name, the class (`Tracker` or `Wiki`, or an `Offer`
-   with answers of its own to the questions above), what an item becomes there, and how a project
-   shows it: the words of a connector's name and the hosts. A part of a tool that
-   offers something else, such as a database in Notion, is an entry of its own before the tool, with the
-   words that tell it apart (`With`). Link the tool's documentation for the
-   answers in the pull request, because no test can try them.
-2. **Write an adapter only if that is not enough**: people's agents have no connector for the tool,
+1. **Write an adapter only if words are not enough**: people's agents have no connector for the tool,
    often get the item wrong, or Bycatch has to read the tool later. It is a package under `internal/home`
    with a `home.Home` (`Send` and `Safety`; `home.Checker` too where an item is safe only later) and
-   a `home.Adapter`: the key and the answers that choose it, and its settings with their checks. The entry holds it.
+   a `home.Adapter`: the key and the answers that choose it, and its settings with their checks. An entry in `list.go` holds it.
    Two more parts are optional, and `sort` uses them where the home has them: `home.Quiet`, a place
    for details under a larger item (`--under`), and `home.Reader`, which lists what the home holds
    so that the entries closest to the item are shown before a second one is made.
-3. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
+2. **Hold it to the contract** with `hometest.Run`, against a made-up home. What the adapter claims is
    tried there: that nothing is half sent, when an item is safe, and that two sends at the same
    moment both arrive.
-4. **Send one item for real**, to a project made for the test, before it ships. Then set `Tried` in its
-   entry: `bycatch homes` suggests no other. Give the adapter a `home.Tester`, which `homes --test` uses.
+3. **Send one item for real**, to a project made for the test, before it ships.
 
 An adapter starts no program and opens no connection: `rules` and `init` read the list, and a test keeps both out of
 those packages. The one adapter that worked through a program, GitHub's `gh`, is gone, because agents file there just as well
@@ -884,20 +824,12 @@ agent to an adapter only when a person says so.
 
 ### Choosing the homes
 
-`bycatch init` looks, advises and asks, and a person chooses.
+A person chooses, and Bycatch asks one question: "Where do your tasks and ideas live?"
 
-- **It looks at files and starts no program**: the hosts of the Git remotes, files
-  and folders under the usual names for tasks, ideas and decisions, and the connectors in
-  `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`. Such settings can
-  hold keys: only the names of connectors and the hosts of their addresses are compared with the
-  tools Bycatch knows, and what is printed is Bycatch's own name for the tool.
-- **It advises one home for each kind that has none**: the best fit among what was found. Of two
-  that fit as well, what the project made for the kind comes first, then a connector, then the
-  host of the repository. A database in a wiki comes after every tracker, because a connector does not
-  say whether there is one. Where nothing suits, it is a folder with one file for each entry, and the advice says what that lacks.
-- **It asks a person at a terminal**, and Enter means later. Everywhere else, `--json` included, it
-  waits for nothing and prints the findings, the advice and the command that records them. An
-  agent adds the tools that only it knows of and asks the person first.
+- **The agent asks it when the first item of a kind comes up**, and records the answer. Until then such items stay in the inbox.
+- **`init` asks it at a terminal**, once for each group of kinds, and Enter means later. Everywhere else, `--json` included, it
+  waits for nothing and prints the command that records an answer.
+- **`bycatch homes`** shows where each kind goes and how to change it.
 - **The answers** are `--home KIND=HOME`, for one kind, and `--tasks HOME` and `--decisions HOME`,
   for tasks and ideas and for decisions and facts. `HOME` is a tool in words, `github`, `files`, a
   folder (`docs/decisions/`), a Markdown file, or `later`. `files` means a folder for each kind. In a repository that is set up, a run with nothing but these changes
@@ -905,25 +837,6 @@ agent to an adapter only when a person says so.
 - **A choice fills in `undecided` and replaces nothing.** The line of the kind is changed and the
   rest of the file stays, comments included. The result is read again, and unless it says just
   what was asked for, nothing is written and the lines to add by hand are printed.
-- **A home that fits badly is taken all the same**, with one line on what it lacks.
-
-### Testing the homes
-
-`bycatch homes` shows where each kind goes, suggests a home for each kind that has none, and tests them.
-It is written for the agent, which speaks with the person in one message.
-
-- **It suggests only homes that a real note has reached in a test** (`Tried` in `internal/homes`), and names
-  the others it found. `--with TOOL` adds a tool that the agent reaches with a connector of its own account.
-- **`--test` tests a home Bycatch writes to by itself** (`home.Tester`): it writes a note, reads it back and
-  deletes it. In files that is a file of its own beside the others, so no file of the project changes.
-- **A home that only the agent reaches is tested by the agent.** Bycatch gives it a title with a code of six
-  letters and digits, good for a day. The agent makes the entry, reads it back by its address, deletes it, and records
-  `--seen ADDRESS --read TITLE --site NAME`; `--left` says what is left where a tool cannot delete. Bycatch
-  cannot open the address and takes the agent's word: the code only ties the title to this test.
-- **What works is kept in `<data dir>/.homes.json`**, for each home, place and project, and for the agent whose
-  connectors were used. A home that failed, or has another name now, is not tested any more.
-- **A home that fails is told with the reason and what to do**, the command exits 1, and notes stay in the
-  inbox until it works.
 
 ### The buffer
 

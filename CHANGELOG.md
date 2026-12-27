@@ -9,6 +9,9 @@ its notes from here: the section has to be there before the version is tagged.
 answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
 in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
 
+**Choosing where notes go is one question.** "Where do your tasks and ideas live?" Your agent asks it when the first one comes up, and you name any tool in your own words, or files.
+The advice of `bycatch init` and `bycatch homes`, and the test notes of `bycatch homes --test`, are gone. What you chose before stays.
+
 **Old notes no longer come up at a file.** Your agent was handed an older note about the file it was changing.
 It still sees older notes about the same file when it notes something, so that nothing is noted twice. `show_fitting` in a rules file does nothing now.
 In Codex, trust the hooks of the plugin once more after the update, because one of them is described in new words.

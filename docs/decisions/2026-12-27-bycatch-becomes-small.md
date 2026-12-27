@@ -23,5 +23,7 @@ Chosen by Claude, can be changed later:
 - **Without the panel, `/net` only says the count** and brings the line above the prompt back; `/net off` hides it.
 - **The hook on a file stays**, because the reminder in a long session hangs on it, and because Codex ties its trust to the hook. `bycatch add` still
   shows older notes about the same file, so that nothing is noted twice.
+- **`bycatch homes` stays as a plain list** of where each kind goes. The list of known tools is gone with the advice, because every tool works by its name
+  in words. `homes --test` and `homes --with` say that they are gone.
 
 **Getting it back:** v0.8.0 is the last version with all five.

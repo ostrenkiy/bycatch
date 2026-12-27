@@ -20,7 +20,7 @@ var Tracker = &home.Adapter{
 }
 
 func init() {
-	homes.Extend(homes.Home{Name: "a made-up tracker", Offer: homes.Tracker, Adapter: Tracker})
+	homes.Extend(homes.Home{Name: "a made-up tracker", Adapter: Tracker})
 }
 
 // Chosen is the preset with tasks in that tracker, ideas and decisions in a file each, and facts

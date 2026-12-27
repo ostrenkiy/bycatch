@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -23,14 +22,14 @@ func TestEveryEntryIsWhole(t *testing.T) {
 	keys := map[string]bool{"agent": true, "buffer": true, "undecided": true, "later": true}
 	names := map[string]bool{}
 	for _, h := range All() {
-		if h.Name == "" || names[h.Name] || h.Offer.Name == "" || h.Offer.Reaches == 0 || h.Offer.Asks == "" || h.Offer.OpenTo == "" {
-			t.Errorf("%q: the name or what it offers is missing, or the name is taken: %+v", h.Name, h.Offer)
+		if h.Name == "" || names[h.Name] {
+			t.Errorf("%q: the name is missing or taken", h.Name)
 		}
 		names[h.Name] = true
 		a := h.Adapter
 		if a == nil {
-			if (h.Item == "") == (h.Place == "") {
-				t.Errorf("%s: an entry without an adapter says what an item becomes there, or where it goes", h.Name)
+			if h.Place == "" {
+				t.Errorf("%s: an entry without an adapter says where an item goes", h.Name)
 			}
 			if h.Always {
 				t.Errorf("%s: only what bycatch does itself is there in every project", h.Name)
@@ -73,21 +72,6 @@ func TestEveryEntryIsWhole(t *testing.T) {
 		if a.Default != nil && len(a.Settings) == 0 || (a.Takes == nil) != (a.Form == "") || (a.Takes == nil) != (a.Example == "") {
 			t.Errorf("%s: a default needs a setting, and an answer of its own needs a form and an example", h.Name)
 		}
-		// What the entry claims is what the adapter says of itself.
-		made := a.New(home.Place{Root: t.TempDir()})
-		if made.Safety() != h.Offer.Safe {
-			t.Errorf("%s: the list says safety %v, the home %v", h.Name, h.Offer.Safe, made.Safety())
-		}
-		if a.Together != h.Offer.Together {
-			t.Errorf("%s: whether two can add at once is said in two ways", h.Name)
-		}
-	}
-}
-
-func TestHosts(t *testing.T) {
-	got := Hosts([]string{"git@github.com:a/b", "ssh://git@ssh.github.com:443/a/b", "https://www.github.com/a", "https://u:p@GitLab.com/x", "work:a/b", "/srv/git/x", `C:\git\x`, "file:///x", "https://evil\x1b.test/", "../up"})
-	if want := []string{"github.com", "gitlab.com"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("hosts %q, want %q", got, want)
 	}
 }
 
@@ -102,13 +86,23 @@ var speaksOfTools = map[string]string{
 	"internal/secret":             "what the keys of well-known services look like",
 }
 
+// tools are the words of tools that people keep tasks and pages in. General code names none of them,
+// because the product is for any tool.
+var tools = []string{"github", "linear", "jira", "gitlab", "asana", "trello", "clickup", "shortcut", "youtrack", "azure-devops", "notion", "confluence"}
+
+var notWord = regexp.MustCompile(`[^a-z0-9]+`)
+
+// words lists the words of a text between hyphens: "-linear-team-web-".
+func words(s string) string {
+	return "-" + strings.Trim(notWord.ReplaceAllString(strings.ToLower(s), "-"), "-") + "-"
+}
+
 // A home is described in one place. General code that needs the name of one, or its package,
 // would have to be changed for the next home as well.
 func TestNoHomeIsNamedOutsideTheList(t *testing.T) {
 	root := filepath.Join("..", "..")
-	var names, keys []string
+	names, keys := slices.Clone(tools), []string{}
 	for _, h := range All() {
-		names = append(names, h.Words...)
 		if h.Adapter != nil {
 			// A key can be an ordinary word, such as the name of a format: it counts where it
 			// is used as one.

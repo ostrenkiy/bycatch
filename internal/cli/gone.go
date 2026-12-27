@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/buffer"
@@ -40,4 +43,17 @@ func nightLeft(it buffer.Item) string {
 func digestGone() *api.Error {
 	return api.Errorf(api.CodeUsage, "%s is gone, and so is its picture", brand.Cmd("digest")).
 		Hint("%s says what waits now, and the history of the project says what was done", brand.Cmd("prime", "--overview"))
+}
+
+// homesTested reports whether `homes` is asked to test or to advise, as skills of v0.8 and before say.
+func homesTested(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(a, "=")
+		return slices.Contains([]string{"--test", "--with", "--seen"}, name)
+	})
+}
+
+func homesTestGone() *api.Error {
+	return api.Errorf(api.CodeUsage, "the test of homes is gone, and so is the advice: a person says where their tasks live").
+		Hint("ask them, and record the answer: %s, or %s in a repository with a rules file", brand.Cmd("setup", "--tasks", "HOME"), brand.Cmd("init", "--tasks", "HOME"))
 }

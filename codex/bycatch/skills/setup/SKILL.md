@@ -22,10 +22,9 @@ If it works in other projects already and the person wants it in this one too, o
 3. Switch it on where they said, and nowhere else: `bycatch setup --here` in this project. For others
    `bycatch setup --projects` lists them, and `bycatch setup --let-in PATH` takes those they named. If they
    want it in all: `bycatch setup --everywhere on`.
-4. If they named a home, try it at once in a repository: `bycatch homes --test` says how.
-5. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
+4. Tell them in three lines at most: in which projects it works from the next session on, and that "Use
    Bycatch here" switches it on in another; tasks and ideas wait for their yes before they leave the computer, and `bycatch setup --remove` takes
-   everything out. If a home was tried, say whether it works and which site it reached. Codex runs no hook of
+   everything out. Codex runs no hook of
    Bycatch before they trust it: in the Codex app under Settings, Hooks, "Trust all"; in a terminal Codex asks when it starts.
 
 A repository that has a file `.bycatch.rules.toml` keeps its own homes. If the person wants homes for one

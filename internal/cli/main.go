@@ -279,6 +279,9 @@ func (a *App) route(ctx context.Context) (name string, rest []string, e *api.Err
 	case "--version":
 		first = "version"
 	}
+	if first == "homes" && homesTested(rest) {
+		return "", nil, homesTestGone()
+	}
 	if registry[first] != nil {
 		return first, rest, nil
 	}

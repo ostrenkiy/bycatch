@@ -109,28 +109,26 @@ func TestInitHomesErrors(t *testing.T) {
 
 // The dialogue at a terminal. Enter, silence and nonsense all mean later.
 func TestInitHomesDialogue(t *testing.T) {
-	const advised = "agent GitHub Issues of this repository | agent GitHub Issues of this repository | markdown docs/decisions/ | markdown"
+	const github = "agent GitHub Issues of this repository"
 	for name, tc := range map[string]struct{ typed, want string }{
-		"accept all":        {"a\n", advised},
-		"Enter":             {"\n", homesNone},
-		"later":             {"l\n", homesNone},
+		"Enter":             {"\n\n", homesNone},
 		"nothing typed":     {"", homesNone},
-		"nonsense":          {"x\ny\nz\na\n", homesNone},
-		"by group":          {"g\nLinear, team Web\na\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions/ | markdown"},
-		"a mistake, then":   {"g\ndocs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/ideas/ | undecided | undecided"},
-		"by kind":           {"k\na\nNotion\n\nfiles\n", "agent GitHub Issues of this repository | agent Notion | undecided | markdown"},
-		"the input ends":    {"k\ngithub\n", "agent GitHub Issues of this repository | undecided | undecided | undecided"},
-		"no newline at end": {"g\ngithub", "agent GitHub Issues of this repository | agent GitHub Issues of this repository | undecided | undecided"},
+		"later":             {"later\nlater\n", homesNone},
+		"nonsense":          {"docs/adr\ndocs/adr\ndocs/adr\n", homesNone},
+		"both":              {"Linear, team Web\nfiles\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions/ | markdown"},
+		"a mistake, then":   {"docs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/ideas/ | undecided | undecided"},
+		"the second alone":  {"\nfiles\n", "undecided | undecided | markdown docs/decisions/ | markdown"},
+		"no newline at end": {"github", github + " | " + github + " | undecided | undecided"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			x := homesRepo(t, "https://github.com/ana/shop.git")
+			x := homesRepo(t, "")
 			x.Env[project.EnvActorKind] = api.KindPerson
 			x.Interactive, x.OnPath, x.Stdin = true, true, tc.typed
 			r := x.run("init")
 			if r.Code != api.ExitOK || homesOf(t, x) != tc.want {
 				t.Errorf("exit %d, homes %s, want %s\n%s", r.Code, homesOf(t, x), tc.want, r.Stderr)
 			}
-			for _, want := range []string{"What this project uses, by its files: a Git remote on github.com", "task      github", "a  accept all of the advice", "l  decide later (or press Enter)"} {
+			for _, want := range []string{"Where do your tasks and ideas live", "Press Enter to decide later"} {
 				if !strings.Contains(r.Stderr, want) {
 					t.Errorf("the dialogue does not say %q:\n%s", want, r.Stderr)
 				}
@@ -138,7 +136,7 @@ func TestInitHomesDialogue(t *testing.T) {
 		})
 	}
 	// Nobody is asked where nobody can answer: an agent, a script, --json, and flags that
-	// have said it all. What was found and advised comes out all the same.
+	// have said it all.
 	for name, set := range map[string]func(x *testCLI) []string{
 		"an agent":    func(x *testCLI) []string { x.Interactive = true; return nil },
 		"no terminal": func(x *testCLI) []string { x.Env[project.EnvActorKind] = api.KindPerson; return nil },
@@ -146,19 +144,15 @@ func TestInitHomesDialogue(t *testing.T) {
 			x.Env[project.EnvActorKind], x.Interactive = api.KindPerson, true
 			return []string{"--json"}
 		},
-		"flags for it": func(x *testCLI) []string {
-			x.Env[project.EnvActorKind], x.Interactive = api.KindPerson, true
-			return []string{"--tasks", "later", "--decisions", "later"}
-		},
 	} {
-		x := homesRepo(t, "https://github.com/ana/shop.git")
-		x.Stdin = "a\n"
+		x := homesRepo(t, "")
+		x.Stdin = "files\n"
 		r := x.run(append([]string{"init"}, set(x)...)...)
 		if r.Code != api.ExitOK || r.Stderr != "" || homesOf(t, x) != homesNone {
 			t.Errorf("%s: exit %d, homes %s, stderr %q", name, r.Code, homesOf(t, x), r.Stderr)
 		}
-		if !strings.Contains(r.Stdout, "--home task=github --home idea=github --home decision=docs/decisions/ --home fact=files") {
-			t.Errorf("%s: the advice is not there as a command:\n%s", name, r.Stdout)
+		if !strings.Contains(r.Stdout, "init --home KIND=HOME") {
+			t.Errorf("%s: how to record a choice is not there:\n%s", name, r.Stdout)
 		}
 	}
 }
@@ -174,15 +168,6 @@ func TestInitHomesLeavesAChosenFile(t *testing.T) {
 	after, _ := os.ReadFile(rules.Path(x.Dir))
 	if r.Code != api.ExitOK || r.Stderr != "" || string(after) != string(before) || strings.Contains(r.Stdout, "where things go") || strings.Contains(r.Stdout, "nobody has chosen") {
 		t.Errorf("exit %d, stderr %q\n%s", r.Code, r.Stderr, r.Stdout)
-	}
-}
-
-// A home that fits badly is chosen all the same, with one line on what it lacks.
-func TestInitHomesThatFitBadly(t *testing.T) {
-	x := homesRepo(t, "")
-	r := x.run("init", "--home", "decision=github", "--home", "task=files")
-	if r.Code != api.ExitOK || !strings.Contains(r.Stdout, "poor fit: once closed it looks over") || !strings.Contains(r.Stdout, "poor fit: nothing there marks it as over") {
-		t.Errorf("homes that fit badly: exit %d\n%s", r.Code, r.Stdout)
 	}
 }
 
