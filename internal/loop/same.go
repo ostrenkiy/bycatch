@@ -128,8 +128,8 @@ func stands(it buffer.Item) string {
 		return it.Approved + " said yes to it as it is"
 	case it.Answer != "":
 		return "a person has answered it"
-	case it.Night.State != "":
-		return "it is with the night shift"
+	case it.Night.Note != "":
+		return "it has a draft"
 	}
 	return ""
 }

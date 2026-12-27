@@ -197,8 +197,8 @@ func loopFacts(e loop.Entry, limit time.Duration) []string {
 	if e.Back != "" {
 		out = append(out, "came back")
 	}
-	if n := nightFact(e); n != "" {
-		out = append(out, n)
+	if n := nightLeft(e.Item); n != "" {
+		out = append(out, cut(n, 90))
 	}
 	if a := adviceFact(e); a != "" {
 		out = append(out, a)
