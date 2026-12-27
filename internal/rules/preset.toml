@@ -17,8 +17,9 @@ show_fitting = true  # a session hears of the one note that fits the file it wor
 origin = "lines"
 # lines_on_server = true  # with the inbox on a server the words stay out, but for this line
 
-# A small detail is worth a line and no entry of its own: "quiet" puts it under the larger
-# item, "drop" drops it, "entry" files it all the same. Run `{cmd} init` after a change.
+# A detail that changes how a larger item is done gets no entry of its own: "quiet" puts it
+# under that item, "drop" drops it, "entry" files it all the same.
+# Run `{cmd} init` after a change.
 [weight]
 details = "quiet"
 

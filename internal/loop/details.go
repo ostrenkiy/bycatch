@@ -14,10 +14,10 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
-// A leftover has one of three weights. One that somebody would act or decide differently for
-// gets an entry of its own (Send). A smaller one is a detail: one line under the larger item it
-// belongs to, where it is found by whoever opens that item and in no list. What is said already
-// or was only a status is dropped (Drop), and its text stays for a while. The caller says which
+// A leftover has one of three weights. One that the person asked for or
+// decided, or that hits somebody who uses the project, gets an entry of its own (Send). One that
+// changes how a larger item is done is a detail: one line under that item, where it is found by
+// whoever opens it and in no list. Anything else is dropped (Drop), and its text stays for a while. The caller says which
 // it is; what the loop knows is whether the repository keeps details at all.
 //
 // A detail needs no kind, no owner and no done-when: those are the larger item's.
@@ -36,7 +36,7 @@ func (l *Loop) detailsKept(ref string) error {
 	case rules.DetailsDrop:
 		return api.Errorf(api.CodeConflict, "this repository keeps no details: %s says details = %q", brand.RulesFile(), rules.DetailsDrop).
 			Hint("drop it: %s", brand.Cmd("sort", "--drop", ref)).
-			Hint("or give it an entry of its own, if somebody would act or decide differently because of it: %s", brand.Cmd("sort", ref, "--send"))
+			Hint("or give it an entry of its own, if the person asked for it or somebody who uses the project is hit: %s", brand.Cmd("sort", ref, "--send"))
 	}
 	return api.Errorf(api.CodeConflict, "in this repository every leftover that is kept gets an entry of its own").
 		Hint("send it home: %s", brand.Cmd("sort", ref, "--send")).

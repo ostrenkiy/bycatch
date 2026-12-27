@@ -1,7 +1,7 @@
 <!-- bycatch:begin -->
 ## Leftovers (Bycatch)
 
-A session ends and its context goes with it, so this repository keeps a buffer for leftovers behind the `bycatch` command: what is worth keeping and has no home yet, such as a follow-up, a decision, an idea, or a question for a person. The steps of the task in hand stay in the session's own to-do tool.
+A session ends and its context goes with it, so this repository keeps a buffer for leftovers behind the `bycatch` command: what is worth keeping and has no home yet: a wish or decision of a person, a question, or a find that hits users. The steps of the task in hand stay in the session's own to-do tool.
 
 A leftover is noted with `bycatch add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `bycatch sort` lists the items, and each is done, sent to its home, or dropped. Done means its work is finished, not only noted.
 

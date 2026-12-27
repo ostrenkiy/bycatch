@@ -1087,9 +1087,9 @@ writes and keeps:
 
 | Weight | The question | Where it goes | How |
 | --- | --- | --- | --- |
-| Own entry | Would somebody act or decide differently because of it? | the home of its kind | `--send` |
-| Detail | Could it help somebody who works on exactly this? Also whenever in doubt | one line under the larger item it belongs to | `--under PLACE` |
-| Dropped | Is it said already where its reader will meet it, or only a status? | nowhere; its text stays for 14 days | `--drop` |
+| Own entry | Did the person ask for it or decide it, or is somebody hit who uses the project? | the home of its kind | `--send` |
+| Detail | Does it change how a larger item is done? | one line under the larger item it belongs to | `--under PLACE` |
+| Dropped | Anything else, and whenever in doubt | nowhere; its text stays for 14 days | `--drop` |
 
 A detail has no kind, owner or done-when of its own: those are the larger item's. Its line is the
 day, the title and the reason, 500 characters at most. It leaves the buffer as `placed`, so no brief

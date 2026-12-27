@@ -60,7 +60,7 @@ numbers. Opening another one closes this one, for helpers too.
 2. Write down what might be open, with its day, its session and the words. What counts: an idea, a
    problem, a promise, an open question, a "later", said by either side, that nobody took up.
    What does not: a step of work that was then finished, what the person turned down, also in an
-   earlier look back, and remarks that nobody would miss.
+   earlier look back, and an agent's remark that hits nobody who uses the project.
 3. Check each one before you show it, and change nothing. The project is in {dir}.
    Look in its code and history, in its tasks and notes, and in {cmd} sort if it has an inbox.
    done          leave it out
