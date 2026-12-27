@@ -23,7 +23,7 @@ import (
 // (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
 
 // "Yes to 1, drop 2" answers a list that the agent has just shown. It passes the answers on and says what became of
-// each, and the question made it say so twice. Such a turn ends without it as long as nothing else was done in it
+// each, and the question made it say so twice. Such a turn ends without it as long as no work was done in it
 // (docs/decisions/2026-12-27-an-answer-to-the-list-brings-no-look-back.md).
 
 // readingCommands only show something.
@@ -53,9 +53,9 @@ var readingLine = regexp.MustCompile(`\s*(?:&&|\|\||[;|\n])\s*`)
 // sort takes nothing out that waits for the person, so an agent that sorts by itself has none.
 var personsWord = []string{"--yes", "--no", "--answer"}
 
-// filingBeside is what files an answered note where Bycatch does not reach: a command for GitHub or Git, or a tool of
-// a connector and what loads it. Nothing new about the project is found with these.
-var filingBeside = regexp.MustCompile(`^(gh issue|git (add|commit|status))( [^<>$` + "`" + `(]*)?$|^mcp__\S+$|^ToolSearch$`)
+// filingBeside is what files an answered note where Bycatch does not reach: a command for GitHub or Git. Nothing
+// new about the project is found with these.
+var filingBeside = regexp.MustCompile(`^(gh issue|git (add|commit|status))( [^<>$` + "`" + `(]*)?$`)
 
 // recordPart is a part of a message in the record.
 type recordPart struct {
@@ -73,15 +73,15 @@ type toolStep struct {
 	command    string // of a shell, or the name of any other tool, which Codex's records leave empty
 	edits      bool
 	tool, file string // the tool and the file it was used on, in a record of Claude Code
+	shell      bool   // that tool is a shell
 }
 
 // onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
 // command that reads through Bycatch and no other work, or it began with the list of what Bycatch holds and
-// edited no file, or the person answered notes in it and that was all. What a shell did to a file is not seen.
-// What the agent did in its own memory is no other work where the person answered notes: it keeps the same answer there.
+// edited no file, or the person answered notes in it and no work was done. What a shell did to a file is not seen.
 func onlyAskedHere(file string, memory ownMemory) bool {
 	var turn askedTurn
-	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(s toolStep) { turn.did(s, memory.has(s.tool, s.file)) })
+	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(s toolStep) { turn.did(s, memory) })
 	return read && turn.askedHere()
 }
 
@@ -130,7 +130,7 @@ func eachStep(file string, began func(said string), did func(toolStep)) bool {
 		case "assistant":
 			for _, p := range parts {
 				if p.Type == "tool_use" && p.Name != "Skill" {
-					did(toolStep{cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name), p.Name, p.Input.File})
+					did(toolStep{cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name), p.Name, p.Input.File, p.Input.Command != ""})
 				}
 			}
 		case "event_msg", "response_item":
@@ -177,14 +177,19 @@ type askedTurn struct {
 	answered, beyond    bool // the person's word on a note was passed on, and something was done that is no part of that
 }
 
-// did takes in the use of a tool, and whether it was used on the agent's own memory.
-func (t *askedTurn) did(s toolStep, memory bool) {
+// did takes in the use of a tool.
+func (t *askedTurn) did(s toolStep, memory ownMemory) {
 	if !t.going {
 		t.going, t.listedFirst = true, listsHere(s.command)
 	}
 	t.edited = t.edited || s.edits
-	word, only := answersHere(s.command)
-	t.answered, t.beyond = t.answered || word, t.beyond || !memory && (s.edits || !only)
+	if s.tool != "" {
+		word, work := memory.claudeAnswers(s)
+		t.answered, t.beyond = t.answered || word, t.beyond || work
+	} else {
+		word, only := answersHere(s.command)
+		t.answered, t.beyond = t.answered || word, t.beyond || s.edits || !only
+	}
 	if readsHere(s.command) {
 		t.reads = true
 	} else {
@@ -196,7 +201,7 @@ func (t *askedTurn) askedHere() bool {
 	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited || t.answered && !t.beyond)
 }
 
-// answersHere reports whether a line of a shell, or the name of a tool, passes on what the person said about a note,
+// answersHere reports whether a line of a shell in a record of Codex passes on what the person said about a note,
 // and whether it does nothing but settle notes, file them or read through Bycatch.
 func answersHere(line string) (word, only bool) {
 	for _, one := range readingLine.Split(strings.TrimSpace(strings.ReplaceAll(line, "2>&1", "")), -1) {

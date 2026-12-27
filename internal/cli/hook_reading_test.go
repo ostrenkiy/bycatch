@@ -210,6 +210,8 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		"filed by the agent": {asks, yes, result, uses("ToolSearch", map[string]any{"query": "linear"}), result, uses("mcp__linear__create_issue", map[string]any{"title": "x"}), result,
 			runs("bycatch sort B-1 --placed https://example.com/1 --owner Ana"), result, no, result, says},
 		"filed on GitHub":        {asks, yes, result, runs(`gh issue create --title "Pay by invoice" --body "They asked"`), result, says},
+		"looked into the code":   {asks, yes, result, reads, result, says},
+		"answered in the middle": {asks, reads, result, yes, result, says},
 		"and committed":          {asks, yes, result, runs(`git add docs/tasks && git commit -m "Add a task"`), result, says},
 		"in Codex":               {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("bycatch sort B-2 --no --by Ana"), says},
 		"after work in the past": {asks, reads, result, edits, result, says, asks, yes, result, says},
@@ -225,10 +227,9 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 	}
 	// Where the agent did anything else it can have come upon something new.
 	for name, lines := range map[string][]string{
-		"looked into the code":   {asks, yes, result, reads, result, says},
 		"did the work":           {asks, runs("bycatch sort B-1 --answer now --owner Ana"), result, edits, result, runs("bycatch sort --done B-1"), result, says},
 		"ran the tests":          {asks, yes, result, runs("go test ./..."), result, says},
-		"answered in the middle": {asks, reads, result, yes, result, says},
+		"a helper worked":        {asks, yes, result, uses("Task", map[string]any{"prompt": "repair the cart"}), result, says},
 		"without their word":     {asks, runs("bycatch sort B-1 --drop"), result, says},
 		"it was the turn before": {asks, yes, result, says, asks, reads, result, says},
 		"looked in Codex":        {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("cat cart.py; go test ./..."), says},
@@ -258,7 +259,8 @@ func TestStopIsSilentWhereTheAnswerWentIntoTheAgentsMemoryToo(t *testing.T) {
 			map[string]any{"type": "tool_use", "name": name, "input": input}}}})
 	}
 	at := func(name, file string) string { return uses(name, map[string]any{"file_path": file}) }
-	settled := uses("Bash", map[string]any{"command": "bycatch sort B-1 --yes --by Ana && bycatch sort B-2 --no --by Ana"})
+	runs := func(command string) string { return uses("Bash", map[string]any{"command": command}) }
+	settled := runs("bycatch sort B-1 --yes --by Ana && bycatch sort B-2 --no --by Ana")
 	backslashes := func(file string) string { return strings.ReplaceAll(file, "/", `\`) }
 
 	type place struct{ projects, home, repository string }
@@ -269,6 +271,20 @@ func TestStopIsSilentWhereTheAnswerWentIntoTheAgentsMemoryToo(t *testing.T) {
 	}{
 		"its memory": {does: func(p place) []string {
 			return []string{settled, at("Read", p.projects+"/-work-shop/memory/MEMORY.md"), at("Write", p.projects+"/-work-shop/memory/no-dark-theme.md"), at("Edit", p.projects+"/-work-shop/memory/MEMORY.md")}
+		}},
+		"looked at Git and wrote two memories": {does: func(p place) []string {
+			return []string{runs("git status --short"), settled, at("Write", p.projects+"/-work-shop/memory/a.md"), at("Write", p.projects+"/-work-shop/memory/MEMORY.md")}
+		}},
+		"looked at the new task": {does: func(p place) []string {
+			return []string{settled, runs("git status --short; ls docs/tasks; cat docs/tasks/*")}
+		}},
+		"wrote its memory with a shell": {does: func(p place) []string {
+			index := p.projects + "/-work-shop/memory/MEMORY.md"
+			return []string{settled, runs("git status --short; ls docs/tasks 2>/dev/null"), at("Write", p.projects+"/-work-shop/memory/a.md"),
+				runs(`cat "` + index + `" 2>/dev/null; echo "- [No dark theme](a.md)" >> "` + index + `"`)}
+		}},
+		"wrote a file of the project with a shell": {asks: true, does: func(p place) []string {
+			return []string{settled, runs("echo 'price = 3' > cart.py")}
 		}},
 		"the memory of a session in a worktree": {does: func(p place) []string { return []string{settled, at("Write", p.projects+"/-work-main/memory/a.md")} }},
 		"before the answer":                     {does: func(p place) []string { return []string{at("Write", p.projects+"/-work-shop/memory/a.md"), settled} }},
