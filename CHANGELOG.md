@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**The last message holds your whole answer.** An agent sometimes answered you and then wrote a second, shorter message, and what you had asked for stood only in the first. Now it does its work for Bycatch first and then writes one message.
+If it did answer already, it sends all of it again.
+
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
 because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 

@@ -7,7 +7,7 @@ notification, on a phone, or as the result of `claude -p` (issue 239). It was of
 
 Chosen by Claude while building it, not yet confirmed:
 
-- **The agent writes the answer again in at most five lines, and never the whole.** Sending all of it again was tried
+- **The agent writes the answer again in at most five lines, and never the whole.** Replaced on 2026-12-28: [it writes the whole answer](2026-12-28-the-last-message-holds-the-whole-answer.md). Sending all of it again was tried
   (issue 163): people read the same list twice.
 - **`bycatch prime --mine` says so at its end,** because the agent reads that last. The line of the hook stays short.
 - **The question stays where it is.** At the start of the next turn it would hide nothing, but a session of one turn would

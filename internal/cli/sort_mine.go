@@ -227,15 +227,17 @@ func groomSayAgain(c *Context, session string) string {
 	return "- If you offered them a clean-up in this session and they have not answered, say it again in one line before the notes, with the number and not as a question, such as: Your tracker has 40 open tasks; say \"clean up\" and I suggest what can go. A \"yes\" to the notes is none to this.\n"
 }
 
-// lastMessage is how the agent ends the turn that the hook made longer. The person has the answer
-// already, one message further up, and many read only the last one: it is what a notification shows
-// (issue 239). Sending the whole answer again was tried: people read the same list twice.
+// lastMessage is how the agent ends the turn. Many people read only the last message: it is what a
+// notification shows (issue 239). An agent that had sent the answer already was told to shorten it, and
+// left out what the person had asked for, such as a list to pass on (issue 411). So it comes whole, even
+// where that makes it twice (docs/decisions/2026-12-28-the-last-message-holds-the-whole-answer.md).
 func lastMessage() string {
 	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
-		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
-		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again. If it ends with a question to them, say before it what they need in order to answer, such as the main figures of a table. A question that you asked them before and that is still open stands in it again, also one about an older note. An offer to update " + brand.Title + " does not.\n" +
+		"- It begins with what they asked for, not with the notes, and holds all of it: each number, name, date and link, what they have to know or decide, and a text, a list or a table that they are to use in full, ready to copy. " +
+		"If you sent the answer already, send it again whole and leave nothing out. Never point to a message above. \"It is ready\" and \"as I said above\" are no answers. Whole does not mean long: no word more than the answer needs.\n" +
+		"- A question that you asked them before and that is still open stands in it again, also one about an older note, with what they need in order to answer. An offer to update " + brand.Title + " does not.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
-		"- No word about this command, about sorting or about looking back.\n"
+		"- No word about this command, about sorting or about looking back, and no message before this one that announces it.\n"
 }
 
 // mineItems is how many items of each kind `prime --mine` lists.
