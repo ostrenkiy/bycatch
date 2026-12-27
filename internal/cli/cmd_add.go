@@ -38,8 +38,8 @@ func init() {
 
 const addHelp = `usage: {cmd} add TITLE --why TEXT [--kind K] [--path FILE:LINE]...
 
-Notes a leftover in the inbox: something worth keeping that has no home yet,
-such as a follow-up, a decision, a correction, an idea or a question.
+Notes a leftover in the inbox: what the person wants for later, a decision, a
+question for them, or a find that hits somebody who uses the project.
   --why TEXT         the reason. It is required: without it nobody can tell
                      later whether the item still matters
   --kind K           what it is, such as task, decision, idea, fact, question;

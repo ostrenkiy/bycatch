@@ -143,7 +143,8 @@ func toldRecordSize(in hookInput) int64 {
 // that command.
 func toldText() string {
 	return "Look back at what you told the person here since you were last asked this, in your messages and on pages you wrote for them. " +
-		"An idea, a recommendation or a problem that nobody has carried out is lost if they do not answer, also when writing it down was the whole job.\n" +
+		"What counts is what nobody has carried out: what they asked for, ideas and recommendations too where those were the job, and a problem that hits somebody who uses the project. It is lost if they do not answer.\n" +
+		"An idea or a small flaw that you only mentioned on the way does not count: saying it once was enough. " +
 		"Look only at what you said already and search for nothing new. How you worked, what you did not test and what is missing on this machine do not count, nor that files which " + brand.Title + " wrote are not committed yet. A question whose answer the task in hand needs is no leftover: their next message answers it. An offer to do more is one, but not the offer to update " + brand.Title + ". What they said no to, or something close to it, is settled. That there is nothing is a normal answer.\n" +
 		"What the person said about the project and stands only in a memory of your own is not noted yet. What is only about them or this computer stays there.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +

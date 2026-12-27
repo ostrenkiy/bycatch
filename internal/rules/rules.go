@@ -92,8 +92,8 @@ func settings() (keys []string, of map[string]string) {
 // says how to tell that it is done.
 const NeedDoneWhen = "done-when"
 
-// What becomes of a small detail, as `details` of [weight] says it: a leftover that is worth
-// keeping and that nobody would act or decide differently for.
+// What becomes of a small detail, as `details` of [weight] says it: a leftover that
+// only changes how a larger item is done.
 const (
 	DetailsQuiet = "quiet" // one line under the larger item it belongs to
 	DetailsDrop  = "drop"  // it is dropped

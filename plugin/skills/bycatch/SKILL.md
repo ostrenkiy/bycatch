@@ -10,24 +10,25 @@ done, sent to its home, or dropped. The next session's brief lists what is still
 
 ## Note it when it turns up
 
-`bycatch add "TITLE" --why "REASON"` as soon as something worth keeping has no home:
-a follow-up, a decision, a correction, an idea, a question only a person can settle.
+`bycatch add "TITLE" --why "REASON"` for what the person wants for later, a decision, a
+question only they can settle. A find of your own only if somebody who uses the project
+is hit: a wrong result, lost data, a private thing seen by others. Say the rest once.
 The reason is required, because without it nobody can tell later whether the item still
 matters. What the person says about the project goes here, not only into your own memory.
 The steps of the task in hand stay in the session's own to-do tool.
+If the code proves a task finished, or it is there twice, close it and tell the person.
 
 ## Sort before stopping
 
 The harness asks once (`bycatch prime --mine`; in full: `bycatch sort --show ID ID`):
 - `bycatch sort --done ID` when its work is finished. Noting it is not doing it. Before
   a task is filed, look into the code: it can be done already. Say what shows it.
-- `bycatch sort ID --send --kind KIND --owner NAME` if somebody would act or decide
-  differently because of it. The owner is the person who answers for it. First search the
-  project's tools for what it is for, under 2 or 3 names: `bycatch sort --show ID` finds
-  similar words only. Add to what fits, or tie: `bycatch sort ID --send --part-of PLACE`.
-- `bycatch sort ID --under PLACE` if it could only help somebody who works on exactly
-  this, and in doubt. It becomes one line under the larger item: an address or a document.
-- `bycatch sort --drop ID` if its reader meets it elsewhere, or it was only a status.
+- `bycatch sort ID --send --kind KIND --owner NAME` if it was worth its note. The
+  owner is the person who answers for it. First search the project's tools for what it is
+  for, under 2 or 3 names: `bycatch sort --show ID` finds similar words only.
+  Add to what fits, or tie: `bycatch sort ID --send --part-of PLACE`.
+- `bycatch sort ID --under PLACE` if it changes how a larger item is done: one line there.
+- `bycatch sort --drop ID` for anything else, and in doubt.
 
 Say in your reply what you dropped (`bycatch sort --dropped`). What a person decided or
 asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID --send`
@@ -47,6 +48,5 @@ The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item 
 - rule: for every session. procedure: a recurring job. plan: the shape of one change.
 
 A problem or lesson is not a kind: `bycatch` says what it becomes. Homes: `bycatch homes`.
-`bycatch groom` prints a guide for a clean-up; "take back 1": `--last`.
-Only if asked: `bycatch night`, `bycatch lookback`.
-`bycatch prime --overview`: what waits; `--caught`: the week.
+`bycatch groom` guides a clean-up; "take back 1": `--last`. If asked: `bycatch night`,
+`bycatch lookback`. `bycatch prime --overview`: what waits; `--caught`: the week.

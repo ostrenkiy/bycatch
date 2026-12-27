@@ -9,11 +9,11 @@ question for you. Some of it is worth keeping, and is gone when the session ends
 twice, until nobody reads the list.
 
 Bycatch catches these things, and has the agent sort them before anything is filed: is it on the list already, would
-anybody miss it? What matters goes to where your project keeps such things. A small detail becomes one line under a
-larger task. The rest is dropped, and can come back for 14 days.
+anybody miss it? What you asked for, and what hits the people who use your project, goes to where you keep such things. A detail
+of a larger task becomes one line there. The rest is dropped, and can come back for 14 days.
 
 It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
-without your yes.
+without your yes, but for a task that the code proves finished or that is there twice: your agent closes that one and tells you.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
@@ -110,9 +110,10 @@ or has one prepared every week if you ask for that.
 - **It has no account and no usage statistics, and it calls no model.** The inbox is a file on your
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
-- **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you.
-- **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A small detail
-  becomes one line under a larger item. What was dropped can be brought back for 14 days.
+- **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you. In between, your agent closes a task by
+  itself only if the code proves it finished or it is there twice, and tells you.
+- **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A detail
+  that changes how a larger item is done becomes one line there. What was dropped can be brought back for 14 days.
 
 ## Where things go
 

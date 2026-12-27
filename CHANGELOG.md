@@ -5,6 +5,13 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Your list grows more slowly.** Bycatch asked your agent to note whatever was worth doing. Now it notes what you want for later, what you decide and what only you can
+answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
+in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
+
+**A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only
+made a note about it. A clean-up of the whole list still waits for your yes.
+
 **The cloud plugin no longer makes Claude answer twice.** It asked Claude at the end of a turn to look back, and Claude then wrote its whole answer again. Now it says at the start of
 a session what to do before the last message, and nothing at the end.
 

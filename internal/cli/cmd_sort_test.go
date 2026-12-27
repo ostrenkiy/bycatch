@@ -682,7 +682,7 @@ func TestSortSettingForDetails(t *testing.T) {
 		says, saysNot string
 		refusal       string
 	}{
-		{"details = \"drop\"", "A smaller detail, or said already", "--under", "keeps no details"},
+		{"details = \"drop\"", "A smaller detail, and whatever you are in doubt about", "--under", "keeps no details"},
 		{"details = \"entry\"", "Not worth keeping", "--under", "gets an entry of its own"},
 		{"", "Not worth keeping", "--under", "gets an entry of its own"},
 	} {

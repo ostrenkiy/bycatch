@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 2000
+const leftHookChars = 2350
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -68,9 +68,18 @@ func leftTidy() string {
 // leftNotice says what is worth a note, before the work begins. Without it a session learns that
 // only from the question at its end, or from a skill that it may not open
 // (docs/decisions/2026-12-26-the-brief-says-what-is-worth-a-note.md).
-const leftNotice = "When you notice something worth doing or remembering that is not part of your task (a bug, a risk, a follow-up, " +
-	"a decision or a wish of the person), don't act on it: note it right then, one note for each, with where it is, what it is and why it matters. " +
-	"Leave out what is listed already and what nobody would miss. " + leftMemory
+//
+// An agent's own find has to hit a user. Asked to note whatever is worth doing, agents filled the list
+// faster than they emptied it, and left a finished task in it
+// (docs/decisions/2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md).
+const leftNotice = "Note right then, one by one, what the person wants for later, what they decide, and a question only they can settle. " +
+	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
+	"Say where it is, who is hit and how, and don't act on it. A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
+	"Anything else you say once in your last message and note nowhere. Leave out what is listed already. " + leftFinished + leftMemory
+
+// leftFinished has a session take a task out of the list instead of noting that it can go. The owner
+// chose on 2026-12-27 that this needs no question, because a closed task can be opened again.
+const leftFinished = "If the code proves a task in the list finished, or it is there twice, close it, lose nothing it says, and tell the person. "
 
 // leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
 // decision into the first and noted nothing, and no other computer, person or agent saw it.

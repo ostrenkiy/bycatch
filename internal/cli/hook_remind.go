@@ -47,5 +47,5 @@ func hookRemind(c *Context, in hookInput) string {
 	return remindText
 }
 
-var remindText = brand.Title + ": this session has grown long. If you came across a bug, a risk, a decision or a wish of the person that is not part of your task " +
-	"and is noted nowhere, note it now: " + brand.Cmd("add", "TITLE", "--why", "TEXT") + ". What the person asked for and the project's rules, from the start of the session on, still hold.\n"
+var remindText = brand.Title + ": this session has grown long. If the person wished or decided something, or you found a fault that hits somebody who uses the project, " +
+	"and it is not part of your task and noted nowhere, note it now: " + brand.Cmd("add", "TITLE", "--why", "TEXT") + ". What the person asked for and the project's rules, from the start of the session on, still hold.\n"

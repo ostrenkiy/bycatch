@@ -230,10 +230,10 @@ func TestHookStopAsksOnce(t *testing.T) {
   B-1  "Fix the flaky login test"
   B-2  task "Tune the cache size"
 Its work is finished, and not only noted: ` + brand.Cmd("sort", "--done", "B-1") + `
-Somebody would act or decide differently because of it, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
+The person asked for it or decided it, or somebody who uses the project is hit, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
   Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
-A smaller detail, and whatever you are in doubt about: ` + sort + ` --under PLACE puts one line under the larger item it belongs to (an address, or a document)
-Said already where its reader will meet it, or only a status: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
+A detail that changes how a larger item is done: ` + sort + ` --under PLACE puts one line under that item (an address, or a document)
+Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
 What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
@@ -454,5 +454,21 @@ func TestALongPathCutsNoCommand(t *testing.T) {
 		if got := step(path); strings.Count(got, "`")%2 != 0 || strings.Contains(got, "--trust") && !strings.Contains(got, command) {
 			t.Fatalf("a path of %d characters cuts a command: %s", path, got)
 		}
+	}
+}
+
+// Whoever changes one of the texts that say what is worth a note changes the others too: asked for
+// more in one place and for less in another, an agent notes more.
+func TestTextsAskForTheSameNotes(t *testing.T) {
+	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText()} {
+		if !strings.Contains(text, "hits somebody who uses the project") && !strings.Contains(text, "somebody who uses the project is hit") {
+			t.Errorf("%s does not say that a find has to hit a user:\n%s", name, text)
+		}
+		if strings.Contains(text, "worth doing") {
+			t.Errorf("%s asks for whatever is worth doing", name)
+		}
+	}
+	if !strings.Contains(leftNotice, "close it") {
+		t.Error("the brief does not say what to do with a task that is finished")
 	}
 }
