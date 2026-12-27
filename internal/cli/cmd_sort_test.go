@@ -522,8 +522,8 @@ func TestSortUsage(t *testing.T) {
 		"--to does not go with --placed":             {"sort", "B-1", "--placed", "AGENTS.md", "--to", "docs/x.md"},
 		"--owner does not go with a look at an item": {"sort", "B-1", "--owner", "ana"},
 		"--owner does not go with a list":            {"sort", "--owner", "ana"},
-		"--done-when is about one item":             {"sort", "B-1", "B-2", "--send", "--done-when", "x"},
-		"--under is about one item":                 {"sort", "B-1", "B-2", "--under", "#7"},
+		"--done-when is about one item":              {"sort", "B-1", "B-2", "--send", "--done-when", "x"},
+		"--under is about one item":                  {"sort", "B-1", "B-2", "--under", "#7"},
 		"there is no leftover B-99":                  {"sort", "B-99"},
 	} {
 		code := api.ExitUsage
