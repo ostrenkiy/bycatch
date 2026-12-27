@@ -9,6 +9,9 @@ its notes from here: the section has to be there before the version is tagged.
 answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
 in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
 
+**The panel beside the chat is gone.** The line above the prompt, such as `2 in the net`, stays, and so does **Go through them**, which leads into the chat.
+`/net off` hides the line and `/net` brings it back. `bycatch sort --json` no longer has `goes_to`, which only the panel used.
+
 **The night shift is gone.** `bycatch night` let your agent do small notes while you sleep. Claude and Codex run tasks on a schedule themselves, so Bycatch does one thing less.
 Drafts that it left still stand with their notes. If your agent app runs `bycatch night --next` on a schedule, delete that schedule: the command now only says that it is gone.
 

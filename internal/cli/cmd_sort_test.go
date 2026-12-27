@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -226,15 +225,6 @@ you make the entry yourself for rule, in: the instruction file
 	if r.Code != api.ExitOK || len(state.Unsorted) != 2 || state.Unsorted[1].Ref != "B-1" || !state.Unsorted[1].Stale || len(state.Waiting) != 1 || state.Stale != 1 || state.AgeLimitSeconds != 3*24*3600 {
 		t.Errorf("sort --json: %+v", state)
 	}
-	// It says where each kind of the list goes, for a panel that offers to send it.
-	var listing struct {
-		GoesTo map[string]string `json:"goes_to"`
-	}
-	oneJSON(t, r.Stdout, &listing)
-	if want := map[string]string{"rule": "the instruction file (the agent puts it there)", "question": "stays here until a person answers"}; !reflect.DeepEqual(listing.GoesTo, want) {
-		t.Errorf("goes_to: %v, want %v", listing.GoesTo, want)
-	}
-
 	// One item in full.
 	want = "B-3 · unsorted · rule · noted just now by tester, session s-1\n" +
 		"title      Run the linter before a commit\n" +

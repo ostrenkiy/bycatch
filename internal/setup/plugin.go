@@ -9,8 +9,8 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
-// The Claude Code plugin: the skills of the loop, the four hooks and the panel beside the
-// chat, for people who would rather install them once for themselves than have init write
+// The Claude Code plugin: the skills of the loop, the four hooks and the line above
+// the prompt, for people who would rather install them once for themselves than have init write
 // them into each repository.
 // Every rule is in the program the hooks start. There are two of it:
 //
@@ -88,17 +88,11 @@ var (
 
 const manifestFile = ".claude-plugin/plugin.json"
 
-// panel is the net beside the chat, a module that Claude Code loads and draws. It holds no
-// rules: it shows what the program lists and runs the program's commands. Its tests are
-// beside it and run with release/try-panel.sh.
+// netLine is the line above the prompt, a module that Claude Code loads and draws. It counts what
+// the program lists. Its tests are beside it and run with release/try-net.sh.
 //
-//go:embed panel/register.js
-var panel string
-
-// livingNet draws the panel's moving picture; register.js imports it.
-//
-//go:embed panel/living-net.js
-var livingNet string
+//go:embed net/register.js
+var netLine string
 
 // pluginParts is what both plugins hold beside their manifest.
 func pluginParts(hooksDescription, program string) []File {
@@ -108,8 +102,7 @@ func pluginParts(hooksDescription, program string) []File {
 			{"hooks", entries{hooks: pluginHooks(program)}.events()},
 			{"modules", []any{"./register.js"}},
 		})},
-		{"hooks/register.js", panel},
-		{"hooks/living-net.js", livingNet},
+		{"hooks/register.js", netLine},
 		{"skills/" + brand.SkillName() + "/SKILL.md", SkillText()},
 		{"skills/setup/SKILL.md", SetupSkillText()},
 	}

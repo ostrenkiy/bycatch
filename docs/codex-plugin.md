@@ -36,8 +36,8 @@ Seen with Codex 0.180.0 on Linux on 2026-12-25, with a stand-in for the model, u
 - **The PATH.** A `bin/` folder in a plugin is not on the PATH of the agent's commands.
 - **Rules and `AGENTS.md`.** A plugin can bring neither. The setup writes both: without the rule, the sandbox keeps
   `bycatch` from reaching the inbox.
-- **A place to draw in.** OpenAI names skills, apps and MCP servers, and no panel. What the panel of the Claude Code plugin
-  shows comes in the chat instead. Whether the Codex app shows pages that an MCP server brings was not tried (issue 164).
+- **A place to draw in.** OpenAI names skills, apps and MCP servers, and no such place. What the line of the Claude Code plugin
+  counts comes in the chat instead. Whether the Codex app shows pages that an MCP server brings was not tried (issue 164).
 - **The public directory.** By OpenAI's pages, read on 2026-12-22, a plugin with hooks cannot be listed there.
 
 ## Tried with a real model
