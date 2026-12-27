@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 3060
+const leftHookChars = 3250
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -86,8 +86,13 @@ func leftDecisions(place string) string {
 		return ""
 	}
 	return "Decisions of this project are kept in " + cut(place, 120) + ". Before you change or propose something, look through their titles and open those that bear on it. " +
-		"What the person says now goes before an older decision: then say which one it replaces.\n"
+		"What the person says now goes before an older decision. " + leftReplaced + "\n"
 }
+
+// leftReplaced keeps a decision from being followed after the person has changed their mind. A line that
+// sends sessions to the decisions gives an outdated one more weight too.
+const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, and the old text stays below. " +
+	"Change no other decision, and name in your last message the one you changed."
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
 const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "

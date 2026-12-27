@@ -50,3 +50,16 @@ func TestTheBriefSaysWhereDecisionsAre(t *testing.T) {
 		}
 	}
 }
+
+// An answer that replaces a written decision is followed by a correction of it.
+func TestAnAnswerCorrectsAWrittenDecision(t *testing.T) {
+	x := sortCLI(t)
+	sortOK(t, x, "add", "Six hours or seven?", "--why", "the paper says seven", "--kind", "question")
+	if got := sortOK(t, x, "prime", "--mine"); strings.Contains(got, leftReplaced) {
+		t.Errorf("nobody has answered yet:\n%s", got)
+	}
+	sortOK(t, x, "sort", "B-1", "--answer", "seven", "--owner", "Ada")
+	if got := sortOK(t, x, "prime", "--mine"); !strings.Contains(got, leftReplaced) {
+		t.Errorf("the old decision would stay as it is:\n%s", got)
+	}
+}

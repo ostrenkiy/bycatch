@@ -12,7 +12,10 @@ details were chosen by Claude and can be changed later:
 - **Nothing is said without a decision.** Files and folders are looked into. A tool that only the agent reaches is named unseen, because the hook at the start uses no network. That can cost a
   session one look at an empty place.
 - **What the person says now goes before an older decision.** Without that, an old file could hold back a new wish.
+- **A decision that the person's own words replace is corrected in the same turn.** A line that sends agents to the decisions gives an outdated one more weight as well. The new line stands at the
+  top and the old text stays, so that the reason for the change can be read. The same is said where a person has answered a note. The agent changes no other decision and names the one it changed, so
+  nothing is rewritten silently.
 - **The titles are not listed.** They would cost every session, and a project can have hundreds.
-- **The brief may take 3,060 characters instead of 2,780,** so that the line takes no place from the notes.
+- **The brief may take 3,250 characters instead of 2,780,** so that the line takes no place from the notes.
 
 The skill for the cloud does not have the line. It is the same for every project and cannot name a place.
