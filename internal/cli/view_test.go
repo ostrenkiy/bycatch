@@ -12,9 +12,10 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
-// Issue 271: an old note leaves the lists, and is found by who asks for it and by who works on its file.
+// Issue 271: an old note leaves the lists, and is found by who asks for it.
 func TestAnOldNoteSleepsAndIsFound(t *testing.T) {
-	x := fileCLI(t) // B-1 is about a/form.go
+	x := originCLI(t, `origin = "facts"`)
+	sortOK(t, x, "add", "The form tries three times", "--why", "a/form.go:4 has no wait", "--kind", "task")
 	for i := range 30 {
 		sortOK(t, x, "add", fmt.Sprintf("Something newer, number %d", i), "--why", "it came up")
 	}
@@ -41,9 +42,6 @@ func TestAnOldNoteSleepsAndIsFound(t *testing.T) {
 	if got := sortOK(t, x, "sort", "--all"); strings.Contains(got, "this list alone") {
 		t.Errorf("sort --all sends to itself:\n%s", got)
 	}
-	if got := fileHook(t, x, "s-9", "Edit", map[string]any{"file_path": filepath.Join(x.Dir, "a", "form.go")}, nil); !strings.Contains(got, "B-1") {
-		t.Errorf("a session that changes the file of a sleeping note hears nothing:\n%s", got)
-	}
 }
 
 func TestAPersonSeesHowManySleep(t *testing.T) {
@@ -59,7 +57,8 @@ func TestAPersonSeesHowManySleep(t *testing.T) {
 }
 
 func TestSleepersLeadToAnOffer(t *testing.T) {
-	x := fileCLI(t)
+	x := sortCLI(t)
+	sortOK(t, x, "add", "The form tries three times", "--why", "it has no wait", "--kind", "task")
 	x.Env[envCloud] = "true"
 	for i := range 46 {
 		sortOK(t, x, "add", fmt.Sprintf("Something newer, number %d", i), "--why", "it came up")

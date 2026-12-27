@@ -21,5 +21,7 @@ Chosen by Claude, can be changed later:
 - **A draft that the night shift left stays visible** in the lists and in the item, until the item is settled.
 - **`bycatch night` answers that it is gone** and tells a run to stop, because a schedule in an agent app may still start it with nobody there.
 - **Without the panel, `/net` only says the count** and brings the line above the prompt back; `/net off` hides it.
+- **The hook on a file stays**, because the reminder in a long session hangs on it, and because Codex ties its trust to the hook. `bycatch add` still
+  shows older notes about the same file, so that nothing is noted twice.
 
 **Getting it back:** v0.8.0 is the last version with all five.

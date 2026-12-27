@@ -14,17 +14,12 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/project"
 )
 
 // maxRecord is how much of the end of a record is read. One answer of a tool can fill megabytes.
 const maxRecord = 4 << 20
-
-// enough is how long a message is, in characters, that says something by itself. After a "yes, go
-// on" the one before it is taken.
-const enough = 20
 
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$`)
 
@@ -77,26 +72,6 @@ func Find(env project.Env, session string, now time.Time) string {
 		return inUse
 	}
 	return ""
-}
-
-// LastAsked returns what the person asked last in a session, however long ago that was. After a short
-// "yes, go on" it is the message before. It is for finding what a session is about; what is kept
-// with a note as the words around it comes from Around.
-func LastAsked(file string) string {
-	lines := tail(file)
-	short := ""
-	for i := len(lines) - 1; i >= 0; i-- {
-		person, text := message(lines[i])
-		text = strings.TrimSpace(text)
-		switch {
-		case text == "" || !person || !typed(text):
-		case utf8.RuneCountInString(text) >= enough:
-			return text
-		case short == "":
-			short = text
-		}
-	}
-	return short
 }
 
 // near is how long ago the agent can have said what counts as said around now, and how long ago the
@@ -196,12 +171,6 @@ func tail(file string) [][]byte {
 // is somebody else's text as a rule, and often a long one.
 var added = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>|<artifact-view-context.*?</artifact-view-context>|<pasted_content.*?</pasted_content>`)
 
-// typed reports whether a message can be a person's: what a harness writes in their name opens with
-// a tag or in one of these ways.
-func typed(text string) bool {
-	return !strings.HasPrefix(text, "<") && !written(text)
-}
-
 // written reports whether a message opens as only a harness does.
 func written(text string) bool {
 	for _, start := range []string{"[Request interrupted", "Caveat: ", "This session is being continued from", "# AGENTS.md instructions", "Stop hook feedback"} {
@@ -252,26 +221,14 @@ type entry struct {
 	} `json:"payload"`
 }
 
-// message reads one line of a record: whether it is the person's or the agent's, and its text, which
-// is empty for every other line.
-func message(line []byte) (person bool, text string) {
-	if !bytes.Contains(line, []byte(`"user"`)) && !bytes.Contains(line, []byte(`"assistant"`)) && !bytes.Contains(line, []byte(`_message"`)) {
-		return false, "" // most of a record, and the largest lines
-	}
-	var l entry
-	if json.Unmarshal(line, &l) != nil {
-		return false, ""
-	}
-	return wordsOf(&l)
-}
-
 // summary reports whether a harness puts a summary here in the place of what was said before.
 func (l *entry) summary() bool {
 	return l.Compact || l.Type == "system" && l.Subtype == "compact_boundary" ||
 		l.Type == "compacted" || l.Type == "event_msg" && l.Payload.Type == "context_compacted"
 }
 
-// wordsOf is what message says, of a line that is read already.
+// wordsOf says whether a line of a record is the person's or the agent's, and its text, which is empty for
+// every other line.
 func wordsOf(l *entry) (person bool, text string) {
 	switch l.Type {
 	case "event_msg":

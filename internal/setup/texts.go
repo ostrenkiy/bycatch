@@ -156,7 +156,7 @@ func projectFileText(project string) string {
 
 // Hook subcommands, as `hook` takes them, and the events they are registered under.
 // The stop hook asks a session once, at the end of a turn, to sort
-// what it noted, and the hook on a file hands it the one old note that fits its work.
+// what it noted, and the hook on a file reminds a long one of what is worth a note.
 const (
 	hookStart = "session-start"
 	hookFile  = "file"

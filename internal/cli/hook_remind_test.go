@@ -1,16 +1,42 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
+// fileHook is a tool that another session has just used. It returns what that session is told.
+func fileHook(t *testing.T, x *testCLI, session, tool string, input, more map[string]any) string {
+	t.Helper()
+	fields := map[string]any{"session_id": session, "hook_event_name": "PostToolUse", "tool_name": tool, "tool_input": input}
+	for k, v := range more {
+		fields[k] = v
+	}
+	x.Stdin = leftHookInput(t, x, fields)
+	r := x.run("hook", "file", "--harness", "claude-code")
+	if r.Code != api.ExitOK || r.Stderr != "" {
+		t.Fatalf("hook file: exit %d, stderr %q", r.Code, r.Stderr)
+	}
+	if r.Stdout == "" {
+		return ""
+	}
+	var doc struct {
+		Out struct{ HookEventName, AdditionalContext string } `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(r.Stdout), &doc); err != nil || doc.Out.HookEventName != "PostToolUse" {
+		t.Fatalf("the answer: %v\n%s", err, r.Stdout)
+	}
+	return doc.Out.AdditionalContext
+}
+
 func TestALongSessionIsReminded(t *testing.T) {
-	x := fileCLI(t)
+	x := sortCLI(t)
 	record := filepath.Join(t.TempDir(), "s.jsonl")
 	after := func(session string, size int64, more map[string]any) string {
 		t.Helper()
@@ -43,14 +69,5 @@ func TestALongSessionIsReminded(t *testing.T) {
 	}
 	if got := after("s-2", remindEvery, nil); got == "" {
 		t.Error("another session is not reminded")
-	}
-	// A note that fits comes first, and the reminder at the next tool.
-	in := map[string]any{"transcript_path": record}
-	form := map[string]any{"file_path": filepath.Join(x.Dir, "a/form.go")}
-	if got := fileHook(t, x, "s-3", "Edit", form, in); !strings.Contains(got, "B-1") {
-		t.Errorf("the note: %s", got)
-	}
-	if got := fileHook(t, x, "s-3", "Edit", form, in); !strings.Contains(got, "has grown long") {
-		t.Errorf("the reminder: %s", got)
 	}
 }

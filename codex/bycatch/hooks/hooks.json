@@ -1,5 +1,5 @@
 {
-  "description": "Prints the brief when a session starts, hands the session the one old note that fits the file it works on, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch that is installed on the computer.",
+  "description": "Prints the brief when a session starts, reminds a session that has grown long what is worth a note, asks the session once at the end of a turn to sort the leftovers it noted, and records the session's end. Each hook starts the bycatch that is installed on the computer.",
   "hooks": {
     "SessionStart": [
       {
@@ -22,7 +22,7 @@
             "type": "command",
             "command": "sh \"$PLUGIN_ROOT/hooks/run.sh\" file",
             "commandWindows": "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath (Join-Path $env:PLUGIN_ROOT 'hooks\\run.ps1')))) file; exit 0",
-            "statusMessage": "Bycatch: look for an older note about the changed file",
+            "statusMessage": "Bycatch: remind a long session what is worth a note",
             "timeout": 5
           }
         ]

@@ -49,8 +49,8 @@ const initHelp = `usage: {cmd} init [--home KIND=HOME]... [--tasks HOME] [--deci
 
 Gives this repository an inbox: {file}, {rules} (the kinds
 of note and where each goes), the skill, a block in AGENTS.md, allow rules, and
-four hooks, the same for both: session start, a file (shows the old note that
-fits), stop (asks to sort leftovers) and session end.
+four hooks, the same for both: session start, a file (reminds a
+long session), stop (asks to sort leftovers) and session end.
 Looks at what the project uses and advises where each kind of item goes. The
 person chooses, at a terminal or with these; run again to record a choice:
 

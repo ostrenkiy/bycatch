@@ -806,7 +806,7 @@ func TestInitRemoveSaysHowToComeBack(t *testing.T) {
 func TestInitHelpNamesTheHooks(t *testing.T) {
 	help := strings.Join(strings.Fields(expand(initHelp)), " ")
 	for _, want := range []string{
-		"four hooks, the same for both: session start, a file (shows the old note that fits), stop (asks to sort leftovers) and session end",
+		"four hooks, the same for both: session start, a file (reminds a long session), stop (asks to sort leftovers) and session end",
 		"--home KIND=HOME", "--tasks HOME", "--decisions",
 	} {
 		if !strings.Contains(help, want) {

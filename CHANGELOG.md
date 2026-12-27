@@ -9,6 +9,10 @@ its notes from here: the section has to be there before the version is tagged.
 answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
 in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
 
+**Old notes no longer come up at a file.** Your agent was handed an older note about the file it was changing.
+It still sees older notes about the same file when it notes something, so that nothing is noted twice. `show_fitting` in a rules file does nothing now.
+In Codex, trust the hooks of the plugin once more after the update, because one of them is described in new words.
+
 **The weekly picture and summary are gone.** `bycatch digest` and `bycatch prime --caught` counted what was noted in a week and drew a picture of it. They changed nothing in a project.
 
 **The panel beside the chat is gone.** The line above the prompt, such as `2 in the net`, stays, and so does **Go through them**, which leads into the chat.

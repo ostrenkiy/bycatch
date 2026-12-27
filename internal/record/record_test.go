@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -71,22 +70,6 @@ func TestFind(t *testing.T) {
 		if got := Find(c.env, c.id, now); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
-	}
-}
-
-// What counts as said by whom is tried where the lines are used (package origin).
-func TestTheEndOfALargeRecord(t *testing.T) {
-	user := func(content string) string {
-		return `{"type":"user","message":{"role":"user","content":` + content + "}}\n"
-	}
-	file := write(t, t.TempDir(), "s.jsonl", user(`"An older request that is long enough"`)+
-		user(`[{"type":"tool_result","content":"`+strings.Repeat("x", maxRecord)+`"}]`)+
-		user(`"Keep what somebody typed"`))
-	if asked := LastAsked(file); asked != "Keep what somebody typed" {
-		t.Errorf("%.200q", asked)
-	}
-	if asked := LastAsked(file + ".gone"); asked != "" {
-		t.Errorf("of no record: %q", asked)
 	}
 }
 
