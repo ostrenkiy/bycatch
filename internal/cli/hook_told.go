@@ -108,7 +108,7 @@ func hookToldDue(c *Context, cfg *project.Config, r *rules.Rules, session string
 		(record == before || !toldThroughTool(in.Transcript, before, toldLongEnough)) {
 		return false
 	}
-	return !onlyAskedHere(in.Transcript) && asked.Add(session, record, c.Now())
+	return !onlyAskedHere(in.Transcript, memoryOf(c, cfg, in.Transcript)) && asked.Add(session, record, c.Now())
 }
 
 // hookToldSettled notes that a session looked back by itself, as if it had been asked now.

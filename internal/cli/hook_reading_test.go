@@ -244,3 +244,97 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		t.Errorf("a new note is not asked about: %q", q)
 	}
 }
+
+// The try on the MacBook: "put 1 on the list, drop 2" was carried out, Claude Code wrote the decision into its own memory
+// too, and the answer came once more.
+func TestStopIsSilentWhereTheAnswerWentIntoTheAgentsMemoryToo(t *testing.T) {
+	const (
+		asks   = `{"type":"user","message":{"role":"user","content":"put 1 on the list, drop 2"}}`
+		result = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}`
+		says   = `{"type":"assistant","message":{"content":[{"type":"text","text":"Both are settled."}]}}`
+	)
+	uses := func(name string, input map[string]any) string {
+		return readFixHookJSON(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": name, "input": input}}}})
+	}
+	at := func(name, file string) string { return uses(name, map[string]any{"file_path": file}) }
+	settled := uses("Bash", map[string]any{"command": "bycatch sort B-1 --yes --by Ana && bycatch sort B-2 --no --by Ana"})
+	backslashes := func(file string) string { return strings.ReplaceAll(file, "/", `\`) }
+
+	type place struct{ projects, home, repository string }
+	for name, tt := range map[string]struct {
+		user, project, local string // autoMemoryDirectory in these settings
+		does                 func(p place) []string
+		asks                 bool
+	}{
+		"its memory": {does: func(p place) []string {
+			return []string{settled, at("Read", p.projects+"/-work-shop/memory/MEMORY.md"), at("Write", p.projects+"/-work-shop/memory/no-dark-theme.md"), at("Edit", p.projects+"/-work-shop/memory/MEMORY.md")}
+		}},
+		"the memory of a session in a worktree": {does: func(p place) []string { return []string{settled, at("Write", p.projects+"/-work-main/memory/a.md")} }},
+		"before the answer":                     {does: func(p place) []string { return []string{at("Write", p.projects+"/-work-shop/memory/a.md"), settled} }},
+		"with backslashes": {does: func(p place) []string {
+			return []string{settled, at("Write", backslashes(p.projects+"/-work-shop/memory/a.md"))}
+		}},
+		"in other letters": {does: func(p place) []string {
+			return []string{settled, at("Write", strings.ToUpper(p.projects)+"/-work-shop/memory/a.md")}
+		}},
+		"at another place": {user: "~/notes/claude", does: func(p place) []string { return []string{settled, at("Write", p.home+"/notes/claude/a.md")} }},
+		"at another place, backslashes": {user: `~\notes\claude`, does: func(p place) []string {
+			return []string{settled, at("Write", backslashes(p.home+"/notes/claude/a.md"))}
+		}},
+		"at a place the project names":    {project: "~/shop-memory/", does: func(p place) []string { return []string{settled, at("Write", p.home+"/shop-memory/a.md")} }},
+		"at a place named for one person": {user: "~/a", local: "~/b", does: func(p place) []string { return []string{settled, at("Write", p.home+"/b/a.md")} }},
+
+		"a folder of the project with that name": {asks: true, does: func(p place) []string { return []string{settled, at("Write", p.repository+"/memory/a.md")} }},
+		"out of the memory again": {asks: true, does: func(p place) []string {
+			return []string{settled, at("Write", p.projects+"/-work-shop/memory/../../../settings.json")}
+		}},
+		"a folder with nearly that name": {asks: true, user: "~/notes", does: func(p place) []string { return []string{settled, at("Write", p.home+"/notes-of-shop/a.md")} }},
+		"a place that holds the project": {asks: true, does: func(p place) []string { return []string{settled, at("Write", p.repository+"/cart.py")} }},
+		"and a file of the project": {asks: true, does: func(p place) []string {
+			return []string{settled, at("Write", p.projects+"/-work-shop/memory/a.md"), at("Edit", p.repository+"/cart.py")}
+		}},
+		"no answer to a note": {asks: true, does: func(p place) []string { return []string{at("Write", p.projects+"/-work-shop/memory/a.md")} }},
+		"after a question to Bycatch, not one": {asks: true, does: func(p place) []string {
+			return []string{uses("Bash", map[string]any{"command": "bycatch check"}), at("Write", p.projects+"/-work-shop/memory/a.md")}
+		}},
+	} {
+		x := sortCLI(t)
+		home := t.TempDir()
+		x.Env["HOME"], x.Env["USERPROFILE"] = home, home
+		x.Env["CLAUDE_CONFIG_DIR"] = ""
+		write := func(file, text string) {
+			t.Helper()
+			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		claude := filepath.Join(home, "claude")
+		for file, dir := range map[string]string{
+			filepath.Join(claude, "settings.json"):                 tt.user,
+			filepath.Join(x.Dir, ".claude", "settings.json"):       tt.project,
+			filepath.Join(x.Dir, ".claude", "settings.local.json"): tt.local,
+		} {
+			if dir != "" {
+				write(file, readFixHookJSON(t, map[string]any{"autoMemoryDirectory": dir}))
+			}
+		}
+		p := place{filepath.ToSlash(filepath.Join(claude, "projects")), filepath.ToSlash(home), filepath.ToSlash(x.Dir)}
+		if name == "a place that holds the project" {
+			write(filepath.Join(x.Dir, ".claude", "settings.json"), readFixHookJSON(t, map[string]any{"autoMemoryDirectory": filepath.Dir(x.Dir)}))
+		}
+		lines := []string{asks}
+		for _, step := range tt.does(p) {
+			lines = append(lines, step, result)
+		}
+		file := filepath.Join(claude, "projects", "-work-shop", "session.jsonl")
+		write(file, strings.Join(append(lines, says), "\n")+"\n")
+		q := toldStop(t, x, map[string]any{"last_assistant_message": toldLong["last_assistant_message"], "transcript_path": file})
+		if strings.HasPrefix(q, toldStart) != tt.asks {
+			t.Errorf("%s: %q", name, q)
+		}
+	}
+}
