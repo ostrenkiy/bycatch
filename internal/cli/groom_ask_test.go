@@ -151,7 +151,11 @@ func TestTakeBackInANewSession(t *testing.T) {
 		}
 		line, _, _ = strings.Cut(line, "\n")
 		x.Now = x.Now.Add(time.Minute)
-		sortOK(t, x, strings.Fields(line)...)
+		args := strings.Fields(line)
+		for i := range args {
+			args[i] = strings.Trim(args[i], `'"`) // a path such as C:/Users/ABCDEF~1 stands in quotes, for a shell
+		}
+		sortOK(t, x, args...)
 	}
 	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	next("1")

@@ -45,7 +45,8 @@ Before you update:
 - **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its own number. The message says which numbers
   "all" leaves out.
 - **Fewer second messages.** When you ask your agent to note a sentence of yours, or it has just looked through its notes, Bycatch no longer asks about them at the end of the turn. The next
-  session sorts what you had noted. A question about your notes, such as "What comes first?", is answered once.
+  session sorts what you had noted. A question about your notes, such as "What comes first?", is answered once, and so is your answer
+  to them, such as "yes to 1, drop 2".
 - **What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else sees it. What is
   only about you or your computer stays there.
 - **The setup asks only about your projects,** and it names the look back at the end. Where tasks and ideas go, your agent asks when the first one comes up. Whoever knows it already says it at

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -20,6 +21,10 @@ import (
 // "What comes first?" is such a question too. The agent looks into the code and runs the tests before it
 // answers, so there the first command of the turn tells: work never began with the list of the notes
 // (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
+
+// "Yes to 1, drop 2" answers a list that the agent has just shown. It passes the answers on and says what became of
+// each, and the question made it say so twice. Such a turn ends without it as long as nothing else was done in it
+// (docs/decisions/2026-12-27-an-answer-to-the-list-brings-no-look-back.md).
 
 // readingCommands only show something.
 // add is beside them: "Note this" is a wish that the turn has carried out.
@@ -44,6 +49,14 @@ var readingAround = regexp.MustCompile(`^(cd|head|tail|cat|echo)( [^<>$` + "`" +
 // readingLine splits a line of a shell into its commands.
 var readingLine = regexp.MustCompile(`\s*(?:&&|\|\||[;|\n])\s*`)
 
+// personsWord are the options of sort that pass on what the person said about a note. Without one of them
+// sort takes nothing out that waits for the person, so an agent that sorts by itself has none.
+var personsWord = []string{"--yes", "--no", "--answer"}
+
+// filingBeside is what files an answered note where Bycatch does not reach: a command for GitHub or Git, or a tool of
+// a connector and what loads it. Nothing new about the project is found with these.
+var filingBeside = regexp.MustCompile(`^(gh issue|git (add|commit|status))( [^<>$` + "`" + `(]*)?$|^mcp__\S+$|^ToolSearch$`)
+
 // recordPart is a part of a message in the record.
 type recordPart struct {
 	Type  string `json:"type"`
@@ -56,7 +69,7 @@ type recordPart struct {
 
 // onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
 // command that reads through Bycatch and no other work, or it began with the list of what Bycatch holds and
-// edited no file. What a shell did to a file is not seen.
+// edited no file, or the person answered notes in it and that was all. What a shell did to a file is not seen.
 func onlyAskedHere(file string) bool {
 	var turn askedTurn
 	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(command string, edits bool) { turn.did(command, edits) })
@@ -64,7 +77,8 @@ func onlyAskedHere(file string) bool {
 }
 
 // eachStep goes through the end of a session's record. It calls began with what the person says, and
-// did for each tool that the agent uses: with the command of a shell, or "" for any other tool. It reads the
+// did for each tool that the agent uses: with the command of a shell, or the name of any other tool, which Codex's
+// records leave empty. It reads the
 // formats of Claude Code and of Codex (hook_reading_codex.go); a record in another one has none of both.
 func eachStep(file string, began func(said string), did func(command string, edits bool)) bool {
 	if file == "" {
@@ -108,7 +122,7 @@ func eachStep(file string, began func(said string), did func(command string, edi
 		case "assistant":
 			for _, p := range parts {
 				if p.Type == "tool_use" && p.Name != "Skill" {
-					did(p.Input.Command, slices.Contains(editingTools, p.Name))
+					did(cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name))
 				}
 			}
 		case "event_msg", "response_item":
@@ -152,14 +166,17 @@ type askedTurn struct {
 	began, going        bool // the start is there, and a tool was used
 	reads, other        bool // a command that reads through Bycatch, and anything else
 	listedFirst, edited bool
+	answered, beyond    bool // the person's word on a note was passed on, and something was done that is no part of that
 }
 
-// did takes in the use of a tool: the command of a shell, or "" for any other tool.
+// did takes in the use of a tool: the command of a shell, or the name of another tool.
 func (t *askedTurn) did(command string, edits bool) {
 	if !t.going {
 		t.going, t.listedFirst = true, listsHere(command)
 	}
 	t.edited = t.edited || edits
+	word, only := answersHere(command)
+	t.answered, t.beyond = t.answered || word, t.beyond || edits || !only
 	if readsHere(command) {
 		t.reads = true
 	} else {
@@ -168,7 +185,24 @@ func (t *askedTurn) did(command string, edits bool) {
 }
 
 func (t *askedTurn) askedHere() bool {
-	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited)
+	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited || t.answered && !t.beyond)
+}
+
+// answersHere reports whether a line of a shell, or the name of a tool, passes on what the person said about a note,
+// and whether it does nothing but settle notes, file them or read through Bycatch.
+func answersHere(line string) (word, only bool) {
+	for _, one := range readingLine.Split(strings.TrimSpace(strings.ReplaceAll(line, "2>&1", "")), -1) {
+		one = strings.TrimSpace(one)
+		words := strings.Fields(one)
+		switch {
+		case one == "" || readingAround.MatchString(one) || filingBeside.MatchString(one) || readsHere(one):
+		case len(words) > 1 && words[0] == brand.Name && words[1] == "sort" && !strings.ContainsAny(one, "<>$`&"):
+			word = word || slices.ContainsFunc(words, func(w string) bool { return slices.Contains(personsWord, w) })
+		default:
+			return word, false
+		}
+	}
+	return word, true
 }
 
 // readsHere reports whether a line of a shell runs a reading command of Bycatch and nothing else that matters.

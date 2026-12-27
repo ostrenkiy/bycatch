@@ -174,3 +174,73 @@ func TestStopIsSilentAboutWhatThePersonAskedToNote(t *testing.T) {
 		}
 	}
 }
+
+// The try on Windows: "yes to 1, drop 2" was carried out and said, and then the answer came once more.
+func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
+	const (
+		asks   = `{"type":"user","message":{"role":"user","content":"yes to 1, drop 2"}}`
+		result = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}`
+		says   = `{"type":"assistant","message":{"content":[{"type":"text","text":"Both are settled."}]}}`
+	)
+	uses := func(name string, input map[string]any) string {
+		return readFixHookJSON(t, map[string]any{"type": "assistant", "message": map[string]any{"content": []any{
+			map[string]any{"type": "tool_use", "name": name, "input": input}}}})
+	}
+	runs := func(command string) string { return uses("Bash", map[string]any{"command": command}) }
+	codexAsks := readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": "yes to 1, drop 2"}})
+	codex := func(command string) string {
+		return readFixHookJSON(t, map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call", "name": "exec_command",
+			"arguments": readFixHookJSON(t, map[string]any{"cmd": command})}})
+	}
+	yes, no := runs("bycatch sort B-1 --yes --by Ana"), runs(`bycatch sort B-2 --no --by "Ana B"`)
+	reads := uses("Read", map[string]any{"file_path": "cart.py"})
+	edits := uses("Edit", map[string]any{"file_path": "cart.py"})
+	file := filepath.Join(t.TempDir(), "session.jsonl")
+	turn := func(x *testCLI, lines ...string) string {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return toldStop(t, x, map[string]any{"last_assistant_message": toldLong["last_assistant_message"], "transcript_path": file})
+	}
+	for name, lines := range map[string][]string{
+		"one after the other": {asks, yes, result, no, result, says},
+		"in one line":         {asks, runs(`cd "C:/work/shop" && bycatch sort B-1 --yes --by Ana 2>&1; bycatch sort B-2 --no --by Ana; bycatch prime --mine`), result, says},
+		"an answer":           {asks, runs(`bycatch sort B-3 --answer "blue" --owner Ana`), result, says},
+		"filed by the agent": {asks, yes, result, uses("ToolSearch", map[string]any{"query": "linear"}), result, uses("mcp__linear__create_issue", map[string]any{"title": "x"}), result,
+			runs("bycatch sort B-1 --placed https://example.com/1 --owner Ana"), result, no, result, says},
+		"filed on GitHub":        {asks, yes, result, runs(`gh issue create --title "Pay by invoice" --body "They asked"`), result, says},
+		"and committed":          {asks, yes, result, runs(`git add docs/tasks && git commit -m "Add a task"`), result, says},
+		"in Codex":               {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("bycatch sort B-2 --no --by Ana"), says},
+		"after work in the past": {asks, reads, result, edits, result, says, asks, yes, result, says},
+	} {
+		x := sortCLI(t)
+		if q := turn(x, lines...); q != "" {
+			t.Errorf("%s: asked %q", name, q)
+		}
+		// The question was put off and not spent.
+		if q := turn(x, asks, reads, result, edits, result, says); !strings.HasPrefix(q, toldStart) {
+			t.Errorf("%s, the turn after it: %q", name, q)
+		}
+	}
+	// Where the agent did anything else it can have come upon something new.
+	for name, lines := range map[string][]string{
+		"looked into the code":   {asks, yes, result, reads, result, says},
+		"did the work":           {asks, runs("bycatch sort B-1 --answer now --owner Ana"), result, edits, result, runs("bycatch sort --done B-1"), result, says},
+		"ran the tests":          {asks, yes, result, runs("go test ./..."), result, says},
+		"answered in the middle": {asks, reads, result, yes, result, says},
+		"without their word":     {asks, runs("bycatch sort B-1 --drop"), result, says},
+		"it was the turn before": {asks, yes, result, says, asks, reads, result, says},
+		"looked in Codex":        {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("cat cart.py; go test ./..."), says},
+	} {
+		if q := turn(sortCLI(t), lines...); !strings.HasPrefix(q, toldStart) {
+			t.Errorf("not asked: %s: %q", name, q)
+		}
+	}
+	// What the agent noted in the turn is asked about all the same.
+	x := sortCLI(t)
+	sortOK(t, x, "add", "The refund pays twice", "--why", "a customer gets the money two times")
+	if q := turn(x, asks, yes, result, runs(`bycatch add "The refund pays twice" --why "a customer gets the money two times"`), result, says); !strings.Contains(q, "The refund pays twice") {
+		t.Errorf("a new note is not asked about: %q", q)
+	}
+}

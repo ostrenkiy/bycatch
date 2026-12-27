@@ -4,7 +4,7 @@
 # The version of Bycatch and the checksum of its download for Linux (amd64), both from
 # https://github.com/ostrenkiy/homebrew-tap/releases
 v=v0.9.0
-sum=02b3c03b1cd18948a3e50b42ec1317a5e47b4d252ac5f33a19acadc1bbb13e8f
+sum=3608ee36f8714c7e87bd450a6626e3dec10e6db9a956922f6cb7ddf2b241a6c3
 
 # Your repositories that may use the inbox, separated by blanks, each with its project, as .bycatch.toml
 # names it: github.com/you/site=site-300e. What is cloned from anywhere else gets nothing from it.
