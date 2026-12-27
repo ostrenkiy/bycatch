@@ -40,7 +40,8 @@ Before you update:
 - **At most six open tasks may be things that agents found.** After that, your agent tells you about a new one at the top of its message and doesn't file it. What you ask for is never
   counted. A question waits in the net only if work waits for your answer; any other one your agent asks once in the chat.
 - **A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only made a
-  note about it. The same goes for a task that you have decided against, or that your project's own documents rule out. A clean-up of the whole list still waits for your yes.
+  note about it. The same goes for a task that you have decided against, or that your project's own documents rule out. A task
+  that is not committed to Git yet is only marked as closed and never deleted, so each one can come back. A clean-up of the whole list still waits for your yes.
 - **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its own number. The message says which numbers
   "all" leaves out.
 - **Fewer second messages.** When you ask your agent to note a sentence of yours, or it has just looked through its notes, Bycatch no longer asks about them at the end of the turn. The next

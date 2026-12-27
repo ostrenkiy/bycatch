@@ -18,6 +18,7 @@ What this can cost:
 
 - **A real fault can stay out of the list.** With six finds open, whoever does not read the message does not hear of the seventh.
 - **Six is a guess.** It was enough in a small project. It is a sentence to the agent, not a check in the program.
-- **A document can be out of date,** and then a task goes that should have stayed. The agent names what it closed, so it can come back.
+- **A document can be out of date,** and then a task goes that should have stayed. The agent names what it closed, so it can come back. Since then
+  [a task that Git does not have is never deleted](2026-12-27-an-uncommitted-task-is-never-deleted.md).
 
 The brief may be longer for this, so that the sentences take no place from the notes.
