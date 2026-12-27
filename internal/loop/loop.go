@@ -219,7 +219,7 @@ func (l *Loop) asksSomething(it buffer.Item) []string {
 	}
 	for _, k := range l.Rules.Kinds {
 		if k.Home == rules.HomeBuffer {
-			return []string{"if only a person can settle it, say so: " + brand.Cmd("sort", it.Ref, "--kind", k.Name)}
+			return []string{"if work waits for a person's answer, say so: " + brand.Cmd("sort", it.Ref, "--kind", k.Name)}
 		}
 	}
 	return nil

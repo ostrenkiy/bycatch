@@ -113,7 +113,7 @@ func TestAddNotesALeftoverOnTheLoop(t *testing.T) {
 func TestAddHintsThatATitleAsksSomething(t *testing.T) {
 	x := sortCLI(t)
 	hint := func(ref, kind string) string {
-		return "if only a person can settle it, say so: " + brand.Cmd("sort", ref, "--kind", kind)
+		return "if work waits for a person's answer, say so: " + brand.Cmd("sort", ref, "--kind", kind)
 	}
 	if out := sortOK(t, x, "add", "Should the export include archived reports?", "--why", "The spec does not say."); out != "+ B-1 noted, unsorted\n  try: "+hint("B-1", "question")+"\n" {
 		t.Errorf("add prints %q", out)

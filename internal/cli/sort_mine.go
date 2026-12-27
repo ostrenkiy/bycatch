@@ -297,6 +297,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 			b.WriteString(mineNeeds(r) + ".\n")
 			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", "--show", ref) + " shows only entries worded like it. " +
 				"If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.\n")
+			b.WriteString("  A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and say it first in your reply.\n")
 			if r.Details == rules.DetailsQuiet {
 				say("A detail that changes how a larger item is done", "--under", "PLACE")
 				b.WriteString(" puts one line under that item (an address, or a document)\n")
@@ -305,7 +306,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 				free("A smaller detail, and whatever you are in doubt about", "--drop")
 			}
 			b.WriteString(". Name in your reply what you dropped.\n")
-			b.WriteString("What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them.\n")
+			b.WriteString("What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.\n")
 		}
 		b.WriteString(mineHomes(r, ask))
 		b.WriteString(mineAsksFirst(r, ask))

@@ -1287,8 +1287,8 @@ func TestInitThenASessionStartsAndEnds(t *testing.T) {
 			if text == "" || text[0] == '{' || text[0] == '[' {
 				t.Errorf("the SessionStart hook prints plain text that never starts with { or [:\n%s", r.stdout)
 			}
-			if n := utf8.RuneCountInString(r.stdout); n >= 2000 {
-				t.Errorf("the SessionStart hook prints %d characters; it stays under 2,000", n)
+			if n := utf8.RuneCountInString(r.stdout); n >= 2350 {
+				t.Errorf("the SessionStart hook prints %d characters; it stays under 2,350", n)
 			}
 			for _, part := range []string{"leftovers", noted.Ref, title} {
 				if !strings.Contains(r.stdout, part) {

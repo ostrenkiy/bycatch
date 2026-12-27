@@ -2,7 +2,7 @@
 
 # Bycatch
 
-**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
+**Your coding agent notices a lot. Bycatch keeps what matters.**
 
 While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
 question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
@@ -13,7 +13,8 @@ anybody miss it? What you asked for, and what hits the people who use your proje
 of a larger task becomes one line there. The rest is dropped, and can come back for 14 days.
 
 It helps with the list you already have, too: the agent goes through it and says what can go. Nothing there goes
-without your yes, but for a task that the code proves finished or that is there twice: your agent closes that one and tells you.
+without your yes, but for a task that is plainly over: finished, there twice, or something you have decided against. Your agent
+closes that one and tells you.
 
 It works with Claude Code and Codex, on macOS, Linux and Windows. It is an early version:
 the way it stores its inbox can still change. The [changelog](CHANGELOG.md) says when it does.
@@ -111,7 +112,7 @@ or has one prepared every week if you ask for that.
   computer. An item leaves it when it is sorted into a place you chose, and nothing else does, unless you
   set up [a server of your own](docs/shared-inbox.md) for several computers.
 - **It deletes nothing behind your back.** A clean-up is a proposal, and it waits for you. In between, your agent closes a task by
-  itself only if the code proves it finished or it is there twice, and tells you.
+  itself only if the code proves it finished, it is there twice, or you or the project's own documents have decided against it, and it tells you.
 - **It keeps no trash.** An item needs a reason to be noted, and an owner to go home. A detail
   that changes how a larger item is done becomes one line there. What was dropped can be brought back for 14 days.
 
