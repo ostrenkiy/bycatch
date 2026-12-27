@@ -132,7 +132,7 @@ func toldRecordSize(in hookInput) int64 {
 
 // toldText is how an agent looks back. `prime --mine --told` prints it, and the end of a turn names
 // that command.
-func toldText() string {
+func toldText(r *rules.Rules) string {
 	return "Look back at what you told the person here since you were last asked this, in your messages and on pages you wrote for them. " +
 		"What counts is what nobody has carried out: what they asked for, ideas and recommendations too where those were the job, and a problem that hits somebody who uses the project. It is lost if they do not answer.\n" +
 		"An idea, a small flaw or a question that you only mentioned on the way does not count, unless work waits for the answer: saying it once was enough. A task in the list that they have decided against you close, and ask nothing about it. " +
@@ -140,10 +140,25 @@ func toldText() string {
 		"What the person said about the project and stands only in a memory of your own is not noted yet. What is only about them or this computer stays there.\n" +
 		"Note what is not noted yet, one item for what one change would settle: " + brand.Cmd("add", "TITLE", "--why", "REASON") + ", then " +
 		brand.Cmd("sort", "--ask", "ID", "--kind", "KIND", "--owner", "NAME") + " (task: also --done-when TEXT). That files nothing: the item waits until the person says yes or no.\n" +
+		toldFault(r) +
 		"A limit on the work, such as \"only this\", \"nothing else\" or \"mention it, but don't fix it\", is about the project and not about notes: what you noticed beyond it is what to note. " +
 		"Only if they told you to change nothing at all, or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
 		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
+}
+
+// toldFault keeps a fault that clearly hits a user from standing only in a note that waits, where nobody
+// sees it who looks at the project's list. It is empty where the person says yes first, and where
+// nobody has chosen a list yet: there the note waits, as everything else does.
+func toldFault(r *rules.Rules) string {
+	for _, k := range r.Kinds {
+		if !k.NeedsDoneWhen() || k.AskFirst || k.Home == rules.HomeUndecided || k.Home == rules.HomeBuffer {
+			continue
+		}
+		return "Only a fault that clearly hits somebody who uses the project does not wait, while fewer than 6 finds of agents are open: " +
+			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". Say in your reply that it is on the list. If you doubt it, it waits.\n"
+	}
+	return ""
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.

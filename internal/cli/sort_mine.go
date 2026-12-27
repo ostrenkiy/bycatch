@@ -182,7 +182,7 @@ func primeMine(c *Context, told bool) error {
 		parts = append(parts, mineText(l.Rules, ask))
 	}
 	if told {
-		parts = append(parts, toldText())
+		parts = append(parts, toldText(l.Rules))
 	}
 	if len(parts) == 0 {
 		c.Printf("this session left nothing in the buffer; %s lists what others left\n", brand.Cmd("sort"))

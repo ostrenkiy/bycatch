@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // leftHookInput is a hook's JSON for the test's own session and directory.
@@ -461,7 +462,7 @@ func TestALongPathCutsNoCommand(t *testing.T) {
 // Whoever changes one of the texts that say what is worth a note changes the others too: asked for
 // more in one place and for less in another, an agent notes more.
 func TestTextsAskForTheSameNotes(t *testing.T) {
-	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText()} {
+	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText(&rules.Rules{})} {
 		if !strings.Contains(text, "hits somebody who uses the project") && !strings.Contains(text, "somebody who uses the project is hit") {
 			t.Errorf("%s does not say that a find has to hit a user:\n%s", name, text)
 		}
@@ -475,7 +476,7 @@ func TestTextsAskForTheSameNotes(t *testing.T) {
 			t.Errorf("the brief does not say %q", part)
 		}
 	}
-	if !strings.Contains(toldText(), "decided against you close") {
+	if !strings.Contains(toldText(&rules.Rules{}), "decided against you close") {
 		t.Error("the look back asks about a task that the person has decided against")
 	}
 }
