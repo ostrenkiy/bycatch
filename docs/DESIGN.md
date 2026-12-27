@@ -606,14 +606,11 @@ release, so that a release that changes only the program reaches people. Both ca
 plugin and the project hooks would run every hook twice; [getting started](getting-started.md) says to pick one,
 and init notes it when the settings file enables the plugin.
 
-Both also carry `hooks/register.js`, the net beside the chat, which Claude Code loads as a module and draws
-in the terminal, the desktop app and VS Code. The line above the prompt leads into the chat; the panel opens
-only with `/net`. `hooks/living-net.js` computes its moving picture, one SVG with the movement written in, under
-the 131,072 characters that a panel takes. It reads `bycatch sort --json` when a session starts, after each
-command of Claude that names `bycatch`, and after each turn. Its buttons run `bycatch sort ID` with the flag
-of the same name, as a person (`BYCATCH_ACTOR_KIND`). A handoff, or a send that lacks a field, goes to Claude as a
-message that names the item by number only. The source is `internal/setup/panel/`, with its tests, which
-`release/try-panel.sh` runs with Claude Code's test kit.
+Both also carry `hooks/register.js`, the line above the prompt, such as `2 in the net`, which Claude Code loads as a
+module and draws in the terminal, the desktop app and VS Code. It reads `bycatch sort --json` when a session starts, after
+each command of Claude that names `bycatch`, and after each turn. "Go through them" leads into the chat, and `/net off`
+hides the line. The source is `internal/setup/net/`, with its tests, which `release/try-net.sh` runs with Claude Code's
+test kit.
 
 ### The skill
 
@@ -1546,7 +1543,7 @@ shown in the list.
 
 An inbox that nobody answers fills up, so no list of it shows more than the items noted last, `in_view` of them (20) over the
 unsorted, the waiting and the prepared ones together. The rest sleep: they ask for nothing and are only counted.
-The brief, `sort` (with `--json` as `asleep`), the overview and the panel all go by this (`internal/loop/view.go`).
+The brief, `sort` (with `--json` as `asleep`), and the overview all go by this (`internal/loop/view.go`).
 
 - Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
   or came back, what has a draft of the old night shift, the clean-up that was prepared, and what the session itself noted.
