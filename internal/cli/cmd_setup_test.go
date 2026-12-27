@@ -170,6 +170,8 @@ func TestSetupByAnAgent(t *testing.T) {
 	}
 	if r := x.run("setup", "--tasks", "Linear, team Web"); r.Code != 0 || strings.Contains(r.Stdout, "Ask the person where") || !strings.Contains(r.Stdout, "after a person's yes") {
 		t.Errorf("with an answer: exit %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	} else if strings.Contains(r.Stdout, brand.Title+" homes") {
+		t.Errorf("it names the test of homes, which is gone:\n%s", r.Stdout)
 	}
 	r = x.run("setup", "--remove", "--keep-program")
 	if r.Code != 0 || !strings.Contains(r.Stdout, "is taken out of your settings") {

@@ -300,7 +300,7 @@ func setupComputer(c *Context, choices []rules.Choice) error {
 	if place.Chosen {
 		res.Projects = setupChosen(c, place)
 	}
-	res.Next = setupNext(c, place, res, choices, onPath, dir)
+	res.Next = setupNext(c, place, res, onPath, dir)
 	if c.JSON {
 		if accountErr != nil {
 			return accountErr
@@ -501,11 +501,11 @@ func setupCommand(c *Context) string {
 	return shellQuote(exe)
 }
 
-func setupNext(c *Context, place setup.Computer, res setupResult, choices []rules.Choice, onPath bool, dir string) []string {
+func setupNext(c *Context, place setup.Computer, res setupResult, onPath bool, dir string) []string {
 	var next []string
 	switch {
 	case place.Profile != "":
-		next = append(next, "Open a new terminal, so that it finds "+brand.Name+", and restart "+strings.Join(res.Agents, " and ")+".")
+		next = append(next, "Open a new terminal, and restart "+strings.Join(res.Agents, " and ")+".")
 	case !onPath:
 		next = append(next, fmt.Sprintf("The hooks look for %s on PATH, and %s is not on it. Add it, then restart %s.", brand.Name, flat(dir), strings.Join(res.Agents, " and ")))
 	default:
@@ -517,14 +517,11 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		} else if res.CodexPlugin {
 			next = append(next, "If Codex has not run the hooks of "+brand.Title+" yet, trust them. "+setup.CodexTrust)
 		} else {
-			next = append(next, "Codex runs the hooks of "+brand.Title+" only once you trust them. "+setup.CodexTrust)
+			next = append(next, "Trust the hooks. "+setup.CodexTrust)
 		}
 		if res.Plugin && place.Claude != "" && strings.HasPrefix(dir, place.Claude) {
 			next = append(next, "Codex does not see the program of the Claude Code plugin: install "+brand.Name+" for it as well.")
 		}
-	}
-	if slices.ContainsFunc(choices, func(choice rules.Choice) bool { return choice.Home == rules.HomeAgent }) {
-		next = append(next, "Say \"Test my "+brand.Title+" homes\" in a project, to see whether notes arrive.")
 	}
 	if place.Chosen {
 		if !setupPerson(c) {
@@ -534,13 +531,14 @@ func setupNext(c *Context, place setup.Computer, res setupResult, choices []rule
 		next = append(next, "Each repository needs your yes once before it uses your inbox on the server: your agent asks, or run "+project.LetInCommand()+" in it. "+brand.Cmd("setup", "--projects")+" lists all that wait, for one answer.")
 	}
 	if res.Changed() {
-		say := "Tell your agent "
+		// Without a person here an agent passes this on. It is short, so that all of the result fits on a screen.
+		say, shows := "Tell your agent ", " It shows what came up and was never done."
 		if !setupPerson(c) {
-			say = "Tell the person that they can ask you: "
+			say, shows = "The person can ask you: ", ""
 		} else if place.Chosen && len(res.Projects) == 0 {
 			say = "In a project, tell your agent \"Use " + brand.Title + " here\", then "
 		}
-		next = append(next, say+"\"Look back at my old sessions with "+brand.Title+"\". It shows what came up and was never done.")
+		next = append(next, say+"\"Look back at my old sessions with "+brand.Title+"\"."+shows)
 	} else {
 		if place.Chosen && len(res.Projects) == 0 {
 			next = append(next, "Choose a project: say \"Use "+brand.Title+" here\" to your agent in it.")

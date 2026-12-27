@@ -49,7 +49,8 @@ Before you update:
 - **What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else sees it. What is
   only about you or your computer stays there.
 - **The setup asks only about your projects,** and it names the look back at the end. Where tasks and ideas go, your agent asks when the first one comes up. Whoever knows it already says it at
-  once: `bycatch setup --tasks "Linear, team Web"`. The projects you used last stand first in the list.
+  once: `bycatch setup --tasks "Linear, team Web"`. The projects you used last stand first in the list. What it says at the end fits on one
+  screen again.
 - **A look back asks you once.** Your yes to a project covers all reading in it, for this chat and four hours. Before, your app could ask again for every part. The list of projects comes
   without a question, and a look back ends with one message. If it finds something in a project where Bycatch is off, your agent asks whether to switch it on.
   `bycatch lookback PROJECT --part N` is now `bycatch lookback PROJECT`, then `bycatch lookback --part N`.
