@@ -3,90 +3,71 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
-## Unreleased
+## v0.9.0 (2026-12-27)
 
-**Your list grows more slowly.** Bycatch asked your agent to note whatever was worth doing. Now it notes what you want for later, what you decide and what only you can
-answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
-in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
+**A smaller Bycatch, and a list that grows more slowly.** Your agent notes what you want for later, what you decide and what hits the people who use your project. Five functions that
+Claude and Codex do well without Bycatch are gone, and so is the health check.
 
-**Choosing where notes go is one question.** "Where do your tasks and ideas live?" Your agent asks it when the first one comes up, and you name any tool in your own words, or files.
-The advice of `bycatch init` and `bycatch homes`, and the test notes of `bycatch homes --test`, are gone. What you chose before stays.
+Before you update:
 
-**Old notes no longer come up at a file.** Your agent was handed an older note about the file it was changing.
-It still sees older notes about the same file when it notes something, so that nothing is noted twice. `show_fitting` in a rules file does nothing now.
-In Codex, trust the hooks of the plugin once more after the update, because one of them is described in new words.
+1. **Nothing you have is lost.** The inbox is stored as in v0.8.0, so nothing is converted, and v0.8.0 can still read it. Every note stays, and so do the places you chose and a
+   draft that the night shift left. A rules file with settings of what is gone is still read.
+2. **With a server the order does not matter.** v0.8.0 and v0.9.0 work with each other's servers.
+3. **Run `bycatch setup` once more after `brew upgrade` or `scoop update`,** if you set the computer up with it. Until then your agent still reads the old instructions, which name commands
+   that are gone. The install line does that by itself. In a repository with files from `bycatch init`, run that again and commit what it changes. Your choices stay. Then restart Claude
+   Code and Codex.
+4. **If your agent app runs `bycatch night --next` on a schedule, delete that schedule.** The command now only says that it is gone. A clean-up on a schedule goes on as before.
+5. **Codex does not ask about the hooks again,** unless you have the plugin for Codex and update that too: its files changed, so trust its hooks once more.
 
-**The weekly picture and summary are gone.** `bycatch digest` and `bycatch prime --caught` counted what was noted in a week and drew a picture of it. They changed nothing in a project.
+**Gone**
 
-**The panel beside the chat is gone.** The line above the prompt, such as `2 in the net`, stays, and so does **Go through them**, which leads into the chat.
-`/net off` hides the line and `/net` brings it back. `bycatch sort --json` no longer has `goes_to`, which only the panel used.
+- **The night shift.** `bycatch night` let your agent do small notes while you sleep. Claude and Codex run tasks on a schedule themselves.
+- **The panel beside the chat.** The line above the prompt, such as `2 in the net`, stays, and so does **Go through them**, which leads into the chat. `/net off` hides the line and
+  `/net` brings it back. `bycatch sort --json` no longer has `goes_to`, which only the panel used.
+- **The weekly picture and summary.** `bycatch digest` and `bycatch prime --caught` counted what was noted in a week and drew a picture of it. They changed nothing in a project.
+- **Old notes at a file.** Your agent was handed an older note about the file it was changing. It still sees older notes about the same file when it notes something, so that nothing
+  is noted twice. `show_fitting` in a rules file does nothing now.
+- **The advice and the test for places.** Your agent asks one question when the first task or idea comes up: "Where do your tasks and ideas live?" You name any tool in your own words, or files. The
+  advice of `bycatch init` and `bycatch homes`, and the test notes of `bycatch homes --test`, are gone. What you chose before stays.
+- **The health check.** `bycatch health`, its score, and its reading of Backlog.md and Beads files are removed. Your agent reads your tasks and your code itself, so ask it "How healthy is my
+  backlog?" as before. A script or schedule that runs `bycatch health` gets an error that says so. The clean-up stays.
 
-**The night shift is gone.** `bycatch night` let your agent do small notes while you sleep. Claude and Codex run tasks on a schedule themselves, so Bycatch does one thing less.
-Drafts that it left still stand with their notes. If your agent app runs `bycatch night --next` on a schedule, delete that schedule: the command now only says that it is gone.
+**Changed**
 
-**A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only
-made a note about it. The same goes for a task that you have decided against, or that your project's own documents rule out. A clean-up of the whole list still waits for your yes.
+- **Your list grows more slowly.** Bycatch asked your agent to note whatever was worth doing. What it finds itself now becomes a note only if somebody who uses your project is hit: a wrong
+  result, lost data, or someone who sees what they should not. A small fault in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it
+  leaves the thing out.
+- **At most six open tasks may be things that agents found.** After that, your agent tells you about a new one at the top of its message and doesn't file it. What you ask for is never
+  counted. A question waits in the net only if work waits for your answer; any other one your agent asks once in the chat.
+- **A finished task leaves the list.** If the code proves that a task is done, or the same task is there twice, your agent closes it without asking and tells you. Before, it only made a
+  note about it. The same goes for a task that you have decided against, or that your project's own documents rule out. A clean-up of the whole list still waits for your yes.
+- **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its own number. The message says which numbers
+  "all" leaves out.
+- **Fewer second messages.** When you ask your agent to note a sentence of yours, or it has just looked through its notes, Bycatch no longer asks about them at the end of the turn. The next
+  session sorts what you had noted. A question about your notes, such as "What comes first?", is answered once.
+- **What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else sees it. What is
+  only about you or your computer stays there.
+- **The setup asks only about your projects,** and it names the look back at the end. Where tasks and ideas go, your agent asks when the first one comes up. Whoever knows it already says it at
+  once: `bycatch setup --tasks "Linear, team Web"`. The projects you used last stand first in the list.
+- **A look back asks you once.** Your yes to a project covers all reading in it, for this chat and four hours. Before, your app could ask again for every part. The list of projects comes
+  without a question, and a look back ends with one message. If it finds something in a project where Bycatch is off, your agent asks whether to switch it on.
+  `bycatch lookback PROJECT --part N` is now `bycatch lookback PROJECT`, then `bycatch lookback --part N`.
+- **A look back at a busy month says what it leaves out.** It still shows at most ten things per project, and now says how many more it found and that you can see them. An old wish that you
+  dropped later should not come back as open. Several projects are done one after the other, with numbers that go on.
+- **"Clean up the backlog" reaches Bycatch's guide more often,** because the list at the start of a session now names `bycatch groom`. The guide is about a quarter shorter.
+- **An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only between your own computers and cloud sessions: a
+  colleague with a key would read your notes before you have looked at them. If you have given somebody a key, take it back, or move to the server where each person signs in. Nothing in the
+  program changes.
 
-**Your agent knows that the list should stay short.** At most six open tasks may be things that agents found. After that, your agent tells you about a new one at the top of its
-message and doesn't file it. What you ask for is never counted. A question waits in the net only if work waits for your answer; any other one your agent asks once in the chat.
+**Fixed**
 
-**The cloud plugin no longer makes Claude answer twice.** It asked Claude at the end of a turn to look back, and Claude then wrote its whole answer again. Now it says at the start of
-a session what to do before the last message, and nothing at the end.
-
-**"Note this for later" is answered once.** When you ask your agent to note a sentence of yours and it says that it did, Bycatch no longer asks about that note at the end of the
-turn, so the answer does not come a second time. The next session sorts it.
-
-**In Codex too, a question about your notes is answered once.** Bycatch did not recognize your message in the records that newer versions of Codex write, so there the
-answer to "What comes first?" could still come twice.
-
-**What you keep from a look back is noted in Codex on Windows too.** Codex there held the command back because of the bare date in it, so the first try failed
-and you could be asked for permission. The date and the id now stand in quotes. Where Codex holds a command back for its spelling, Bycatch tells your agent how to write it.
-
-**`bycatch check` accepts that you left an agent out.** After `bycatch setup --only claude` it called Codex a problem, and the other way round. It now says "not set up" and still
-that Bycatch works. It also starts Codex only where something of Bycatch is in it.
-
-**Claude in the cloud finds the notes of a repository with a `.bycatch.toml`.** Such a file names the inbox, and the cloud plugin looked only at the address of the
-repository, so it said that Bycatch is not used there. The plugin is also silent now where the program is set up and a proxy holds its key.
-
-**The health check is gone, and the clean-up stays.** `bycatch health`, its score, and its reading of Backlog.md and Beads files are removed.
-Your agent reads your tasks and your code itself, so ask it "How healthy is my backlog?" as before. A script or schedule that runs
-`bycatch health` gets an error that says so. Your tasks and notes are not touched. The guide that your agent reads for a clean-up is about a quarter shorter; what you see
-and answer is the same.
-
-**A look back at a busy month says what it leaves out.** It still shows at most ten things per project, and now says how many more it found and that
-you can see them. Where helpers share the reading, each also reports what was finished or taken back, so that an old wish you dropped later does
-not come back as open. Several projects are done one after the other, with numbers that go on.
-
-**An inbox belongs to one person.** The guide to a server of your own told each person to take a key. It now says to share an inbox only
-between your own computers and cloud sessions: a colleague with a key would read your notes before you have looked at them. If you have
-given somebody a key, take it back, or move to the server where each person signs in. Nothing in the program changes.
-
-**The setup asks only about your projects.** Where tasks and ideas go, your agent asks when the first one comes up, and you can answer for one project or for all.
-Whoever knows it already says it at once: `bycatch setup --tasks "Linear, team Web"`.
-
-**A look back asks you once.** Your yes to a project covers all reading in it, for this chat and four hours. Before, your app could ask again for every part.
-The list of projects comes without a question. Run `bycatch setup` once more after the update. A look back also ends with one message, and no longer
-says the same thing twice. `bycatch lookback PROJECT --part N` is now `bycatch lookback PROJECT`, then `bycatch lookback --part N`.
-
-**The setup ends with what to do next, and names the look back.** The last question, which projects you pick, now comes before the summary and not after it.
-The summary tells everybody that the agent can look back at old chats; in v0.8.0 whoever set up a new computer was not told. The projects you used last
-stand first in the list. If a look back finds something in a project where Bycatch is off, your agent asks whether to switch it on, so that what you keep is noted.
-
-**Fewer second messages.** When your agent has just looked through its notes, Bycatch no longer asks about the same notes at the end of the turn.
-A question about your notes, such as "What comes first?", is answered once.
-
-**What you say about a project is noted in Bycatch too.** Some agents kept a wish or a decision only in a memory of their own, where no other computer and nobody else
-sees it. What is only about you or your computer stays there.
-
-**"Clean up the backlog" reaches Bycatch's guide more often.** The list at the start of a session now names `bycatch groom`. Before, only the skill
-did, and an agent that did not open it worked without the guide.
-
-**"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its
-own number. The message says which numbers "all" leaves out.
-
-**The health check leads to the faults that matter.** What most tasks lack, such as a line that says when they are done, is one finding and no
-longer hides the rest. For lists of up to 200 tasks it names the pairs worded most alike, to read. Where Bycatch cannot read your tasks, it
-says how your agent brings them. The rules are now called `health-6`; the score is made as before.
+- **In Codex too, a question about your notes is answered once.** Bycatch did not recognize your message in the records that newer versions of Codex write.
+- **What you keep from a look back is noted in Codex on Windows too.** Codex there held the command back because of the bare date in it. The date and the id now stand in quotes, and where
+  Codex holds a command back for its spelling, Bycatch tells your agent how to write it.
+- **`bycatch check` accepts that you left an agent out.** After `bycatch setup --only claude` it called Codex a problem, and the other way round. It now says "not set up" and still that
+  Bycatch works.
+- **The plugin for Claude in the cloud** no longer makes Claude write its answer twice, and it finds the notes of a repository whose `.bycatch.toml` names the inbox. It is also silent
+  where the program is set up and a proxy holds its key.
 
 ## v0.8.0 (2026-12-26)
 
