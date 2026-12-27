@@ -289,3 +289,30 @@ func TestASessionThatLookedBackIsNotAsked(t *testing.T) {
 		t.Error("another session is not asked")
 	}
 }
+
+// Issue 409: agents had finished tasks on the screen and left them in the list. The look back asks for them,
+// wherever the project keeps its tasks, and says nothing where no place is chosen.
+func TestToldChecksTheTasksNearTheWork(t *testing.T) {
+	task := rules.Kind{Name: "job", Needs: []string{rules.NeedDoneWhen}, Home: rules.HomeAgent, Place: "Linear, team Web"}
+	for name, c := range map[string]struct {
+		change func(*rules.Kind)
+		says   string
+	}{
+		"a tool":            {func(*rules.Kind) {}, "its open tasks once more (Linear, team Web):"},
+		"a folder":          {func(k *rules.Kind) { k.Home, k.Set = "markdown", map[string]string{"path": "backlog/"} }, "once more (backlog/):"},
+		"a place unnamed":   {func(k *rules.Kind) { k.Place = "" }, "once more:"},
+		"nobody has chosen": {func(k *rules.Kind) { k.Home = rules.HomeUndecided }, ""},
+		"in the inbox":      {func(k *rules.Kind) { k.Home = rules.HomeBuffer }, ""},
+		"no task":           {func(k *rules.Kind) { k.Needs = nil }, ""},
+	} {
+		k := task
+		c.change(&k)
+		got := toldText(&rules.Rules{Kinds: []rules.Kind{k}})
+		if c.says == "" && strings.Contains(got, "open tasks once more") || !strings.Contains(got, c.says) {
+			t.Errorf("%s: want %q in\n%s", name, c.says, got)
+		}
+		if c.says != "" && (!strings.Contains(got, "at most 5 more") || !strings.Contains(got, leftFinished)) {
+			t.Errorf("%s: the limits are missing:\n%s", name, got)
+		}
+	}
+}

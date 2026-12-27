@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now, before it ends, it checks the open tasks that it read and up to five more that are close to its work.
+It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
+
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
 because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 

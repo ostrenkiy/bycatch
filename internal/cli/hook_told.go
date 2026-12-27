@@ -132,7 +132,7 @@ func toldRecordSize(in hookInput) int64 {
 
 // toldText is how an agent looks back. `prime --mine --told` prints it, and the end of a turn names
 // that command.
-func toldText() string {
+func toldText(r *rules.Rules) string {
 	return "Look back at what you told the person here since you were last asked this, in your messages and on pages you wrote for them. " +
 		"What counts is what nobody has carried out: what they asked for, ideas and recommendations too where those were the job, and a problem that hits somebody who uses the project. It is lost if they do not answer.\n" +
 		"An idea, a small flaw or a question that you only mentioned on the way does not count, unless work waits for the answer: saying it once was enough. A task in the list that they have decided against you close, and ask nothing about it. " +
@@ -143,7 +143,28 @@ func toldText() string {
 		"A limit on the work, such as \"only this\", \"nothing else\" or \"mention it, but don't fix it\", is about the project and not about notes: what you noticed beyond it is what to note. " +
 		"Only if they told you to change nothing at all, or to write nothing down, note nothing. Say in one line of your reply what you would note, so that they can ask for it.\n" +
 		"Begin REASON with your honest advice. \"Keep: \" if you would spend the time on it in their place. \"Leave out: \" if you said it for completeness, if it is a matter of taste, if nobody has the problem yet, " +
-		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n"
+		"or if another item makes it needless. If everything says keep, the advice is worth nothing.\n" + toldTasks(r)
+}
+
+// toldTasks has a session check the old tasks near its work while it still knows that work. The start of
+// a session says too what may be closed. By the end agents had read tasks that were long finished, some of
+// them in several sessions, and left them there
+// (docs/decisions/2026-12-28-old-tasks-near-the-work-are-checked.md).
+//
+// It is empty where nobody has chosen a place for tasks: there is no list then.
+func toldTasks(r *rules.Rules) string {
+	for _, k := range r.Kinds {
+		if k.NeedsDoneWhen() && k.Home != rules.HomeUndecided && k.Home != rules.HomeBuffer {
+			where := cut(flat(k.Spot()), 120)
+			if where != "" {
+				where = " (" + where + ")"
+			}
+			return "If you changed something in the project here, look at its open tasks once more" + where + ": those you have read in this session, and at most 5 more whose titles are nearest to what you changed. " +
+				"Check each against the project as it is now, not only against your change. " + leftFinished +
+				"Say in one line which you closed and what shows it. Leave the others alone, and do not name them.\n"
+		}
+	}
+	return ""
 }
 
 // adviceFact is an agent's advice on a prepared item, as lists show it.

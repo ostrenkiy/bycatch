@@ -1528,6 +1528,9 @@ The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, t
 for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
 the person who decided.
 
+The look back also asks for the project's old tasks (issue 409): a session that changed something checks the open ones that it has read, and at most five more with the titles nearest to its change, against the
+project as it is now. It closes what may be closed without a question and says so in one line. The text names the place of the kind that needs a done-when, and says nothing where none is chosen.
+
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person
   through a tool, as in a thread of a Claude project, and ends its turn on a short line. A smaller
