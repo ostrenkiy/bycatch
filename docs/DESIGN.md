@@ -1186,7 +1186,8 @@ session noted besides is asked about a turn later. The item of a prepared clean-
 The mark says how many list lines the message has. After `--ask`, a last message with fewer of them, and none that
 went out through a tool, does not have the proposal in it: the agent is asked for it once.
 
-Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
+The brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits, on each computer by itself.
+It does so once. The next offer comes when something new waits, seven days after the last at the earliest, or after 30 days (issue 406).
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
 offer. The time stands in `asked.log`.
 
@@ -1416,7 +1417,8 @@ no. `--ask` does the same for one item, whatever the file says.
   next `--send` needs no other. For a kind of `agent` the yes prints what belongs in the entry; a yes that
   a person gives at a terminal leaves that to the next session.
 - **Several items are independent.** One that fails keeps no other from going. Each has its line, and the
-  exit code is that of the first failure. With `--json` several items give `results`, one entry for each
+  exit code is that of the first failure. The same goes for `--done`, `--drop`, `--send`, `--ask`, `--undo` and `--kind`
+  with several ids; what says something about one item, such as `--done-when` or `--under`, takes one (issue 199). With `--json` several items give `results`, one entry for each
   with a `result` or an `error`.
 - **The brief, the list and the `stop` hook** keep such items apart from the unsorted ones and from the
   questions; in JSON they are `proposed`. The hook says before the sort that a send only prepares, and

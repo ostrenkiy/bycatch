@@ -2,6 +2,7 @@ package cli
 
 import (
 	"github.com/ostrenkiy/bycatch/internal/api"
+	"github.com/ostrenkiy/bycatch/internal/home/markdown"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"os"
 	"path/filepath"
@@ -126,5 +127,26 @@ func TestSortShowsSeveralInFull(t *testing.T) {
 	}
 	sortFails(t, x, api.ExitNotFound, "there is no leftover B-9", "sort", "B-1", "B-9")
 	sortFails(t, x, api.ExitUsage, `"x"`, "sort", "B-1", "x")
-	sortFails(t, x, api.ExitUsage, `unexpected argument "B-2"`, "sort", "B-1", "B-2", "--drop")
+}
+
+// Issue 199: agents name several ids in one command, and each is done with a line of its own.
+func TestSortTakesSeveral(t *testing.T) {
+	x := sortCLI(t)
+	for _, title := range []string{"Keep the v1 importer", "Prices are in cents", "Tidy the login", "An old thought"} {
+		sortOK(t, x, "add", title, "--why", "ana said so")
+	}
+	contains(t, "--kind", sortOK(t, x, "sort", "B-1", "B-2", "--kind", "decision"), "B-1", "B-2")
+	contains(t, "--send", sortOK(t, x, "sort", "B-1", "B-2", "B-1", "--send", "--owner", "ana"), "+ B-1 sent to ", "+ B-2 sent to ")
+	if sent := x.home(markdown.Adapter.Key).Sent(); len(sent) != 2 {
+		t.Errorf("sent: %+v", sent)
+	}
+	// One that fails keeps none of the others from going, and the command says so.
+	r := x.run("sort", "B-3", "B-99", "B-4", "--drop")
+	if r.Code != api.ExitNotFound {
+		t.Errorf("exit %d", r.Code)
+	}
+	contains(t, "--drop", r.Stdout, "B-3", "! B-99: there is no leftover B-99", "B-4")
+	contains(t, "--undo", sortOK(t, x, "sort", "--undo", "B-3", "B-4"), "B-3", "B-4")
+	contains(t, "--done", sortOK(t, x, "sort", "--done", "B-3", "B-4", "--proof", "https://example.test/changes/7"), "B-3", "B-4")
+	contains(t, "at the end", sortOK(t, x, "sort"), "the buffer is empty")
 }

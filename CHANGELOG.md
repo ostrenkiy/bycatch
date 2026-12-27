@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
+It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
+
+**`bycatch sort` takes several notes.** `bycatch sort B-1 B-2 --send --owner NAME` and the same with `--done`, `--drop`, `--ask`, `--undo` and `--kind` no longer end with an error. Each note gets its own line.
+
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
 because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 

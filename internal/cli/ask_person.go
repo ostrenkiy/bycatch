@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,8 +64,11 @@ func askPerson(yes, answer bool) string {
 const (
 	// offerKey stands for the offer in the list of what was asked. No session has such an id.
 	offerKey = "offer:waiting"
-	// offerAgain is how long the offer rests: a line in every session would be a nag.
-	offerAgain = 20 * time.Hour
+	// offerRest is how long the offer rests after each time, and offerAgain how long it is before notes
+	// that were offered once are reason enough for another. Whoever goes on without a word has answered
+	// for now (docs/decisions/2026-12-28-what-waits-is-offered-once.md).
+	offerRest  = 7 * 24 * time.Hour
+	offerAgain = 30 * 24 * time.Hour
 	// envCloud is set where Claude Code runs in the cloud. Each session is a new machine there, and
 	// nothing on it remembers the offer.
 	envCloud = "CLAUDE_CODE_REMOTE"
@@ -82,12 +86,17 @@ func offerDue(c *Context, cfg *project.Config, s loop.State) bool {
 	}
 	asked := loopAsked(cfg)
 	last, _, ok := asked.Last(offerKey)
-	return ok && c.Now().Sub(last) >= offerAgain && asked.Add(offerKey, 0, c.Now())
+	since := c.Now().Sub(last)
+	fresh := func(e loop.Entry) bool { return e.AskedAt.After(last) || e.NotedAt.After(last) }
+	if !ok || since < offerRest || since < offerAgain && !slices.ContainsFunc(s.Waiting, fresh) && !slices.ContainsFunc(s.Proposed, fresh) {
+		return false
+	}
+	return asked.Add(offerKey, 0, c.Now())
 }
 
 // waitsLine makes the session offer it.
 func waitsLine(s loop.State) string {
 	n := len(s.Waiting) + len(s.Proposed)
-	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%s) here in the chat, without ids. If they want to, %s says how.\n",
+	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%[1]s) here in the chat. Say in a few words what they are about, without ids: nobody goes through \"%[1]s\". If they want to, %[2]s says how.\n",
 		plural(n, "note", "notes"), brand.Cmd("prime", "--overview"))
 }
