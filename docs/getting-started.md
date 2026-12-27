@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install
 irm https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.ps1 | iex
 ```
 
-It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. administrator is needed. Then it says what it will change and asks where it should work:
+It downloads one program, checks it, and puts it into `~/.local/bin`, on Windows `.local\bin` in your user folder. No administrator is needed. Then it says what it will change and asks where it should work:
 
 ```
 Where should Bycatch work?
