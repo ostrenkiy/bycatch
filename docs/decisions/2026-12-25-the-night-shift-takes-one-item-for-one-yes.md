@@ -2,6 +2,8 @@
 
 2026-12-25 · Owner: ostrenkiy
 
+> **Replaced on 2026-12-27:** the night shift is gone. [Bycatch becomes small](2026-12-27-bycatch-becomes-small.md) says why.
+
 ostrenkiy chose the night shift on 2026-12-25 (issue 137): off until a person switches it on, at most three items a night, only
 items that say when they are done and that a person let it have, a draft each and never a merge, and one message in the chat
 in the morning.

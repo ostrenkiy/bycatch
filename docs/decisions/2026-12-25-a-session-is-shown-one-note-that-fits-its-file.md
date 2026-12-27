@@ -2,6 +2,8 @@
 
 2026-12-25 · Owner: ostrenkiy
 
+> **Replaced on 2026-12-27:** no old note is shown at a file any more. The hook on a file stays, for the reminder in a long session. [Bycatch becomes small](2026-12-27-bycatch-becomes-small.md) says why.
+
 ostrenkiy chose on 2026-12-25 that the right note comes at the right moment (issue 104): in the chat, without a view of its own, at
 most one in a session, and never done without a yes. The rest was chosen by Claude while building it, not yet confirmed:
 

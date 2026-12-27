@@ -2,6 +2,8 @@
 
 2026-12-26 · Owner: ostrenkiy
 
+> **Replaced on 2026-12-26:** `bycatch health` is gone. [The health check is removed](2026-12-26-the-health-check-is-removed.md) says why.
+
 In a list whose tasks never say when they are done, the check printed that once for each task, and the two that somebody had begun and left
 did not show. In a project without a chosen place it ended in an error that led nowhere (issues 346 and 348).
 
