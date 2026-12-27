@@ -2,8 +2,6 @@
 
 2026-12-27 · Owner: ostrenkiy
 
-> **Replaced in one point on 2026-12-27:** "and your backlog clean" is back in the first line of the README. [The first line says both halves again](2026-12-27-the-first-line-says-both-halves-again.md) says why.
-
 Bycatch told an agent what to note, and never what the notes are for. An agent that has been told to close only what is finished or there twice leaves a task that the person has just
 decided against, and adds a question about it. So the list grows by one where it should shrink.
 

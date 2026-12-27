@@ -2,7 +2,7 @@
 
 # Bycatch
 
-**Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.**
+**Your coding agent notices a lot. Bycatch keeps what matters.**
 
 While it works, your agent notices things it doesn't finish: a flaky test, a decision made along the way, an idea, a
 question for you. Some of it is worth keeping, and is gone when the session ends. The rest lands on a list, sometimes
