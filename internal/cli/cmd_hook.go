@@ -316,6 +316,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			return left
 		}
 		state = loopInView(l, cfg, state)
+		state.Decisions = l.Decisions(ctx)
 		// Once a day: every session starts with this block, and one line is not to become a nag.
 		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
 			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {

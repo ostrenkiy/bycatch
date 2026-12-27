@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 2780
+const leftHookChars = 3060
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -77,6 +77,17 @@ const leftNotice = "Keep the project's task list short, so that the person sees 
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
 	"Say where it is, who is hit and how, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
 	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
+
+// leftDecisions sends a session to what was decided before it does something else. The inbox put
+// decisions into their place and named it to nobody, so the next agent proposed what the person had
+// turned down (docs/decisions/2026-12-27-the-brief-says-where-decisions-are.md).
+func leftDecisions(place string) string {
+	if place == "" {
+		return ""
+	}
+	return "Decisions of this project are kept in " + cut(place, 120) + ". Before you change or propose something, look through their titles and open those that bear on it. " +
+		"What the person says now goes before an older decision: then say which one it replaces.\n"
+}
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
 const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
@@ -172,6 +183,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftAuthorship + " " + leftFollow + "\n")
 	}
 	b.WriteString(loopUnsent(s))
+	b.WriteString(leftDecisions(s.Decisions))
 	b.WriteString(leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n")
 	return b.String()
 }
@@ -220,6 +232,7 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	}
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
+	state.Decisions = l.Decisions(c.Context())
 	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read(), state.Asleep)
 	return state, true, err
 }

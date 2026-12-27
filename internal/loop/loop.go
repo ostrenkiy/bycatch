@@ -99,6 +99,10 @@ type State struct {
 	// Groom is set when a grooming is worth offering (tally.go).
 	Groom *GroomDue `json:"groom,omitempty"`
 
+	// Decisions is where the decisions of the project are kept, if there is something to read
+	// (decisions.go). Only the brief sets it.
+	Decisions string `json:"decisions,omitempty"`
+
 	// ByAgent are the places where the agent makes the entries itself, for what Unsorted has
 	// items of. Whoever lists the buffer hears of them before the first entry is made.
 	ByAgent []Reach `json:"by_agent,omitempty"`

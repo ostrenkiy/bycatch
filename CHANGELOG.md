@@ -5,6 +5,10 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Your agent looks at what was decided.** Bycatch put your decisions into the place you chose, and the next session was never told to look there, so it could propose what you had
+turned down. Now each session hears at its start where decisions are kept and when to look, whether that is a folder, a file or a tool such as Notion. It hears nothing of it as long as a
+folder or file has no decision yet. What you say now always goes before an older decision.
+
 **Your list grows more slowly.** Bycatch asked your agent to note whatever was worth doing. Now it notes what you want for later, what you decide and what only you can
 answer. What it finds itself becomes a note only if somebody who uses your project is hit: a wrong result, lost data, or someone who sees what they should not. A small fault
 in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it leaves the thing out.
