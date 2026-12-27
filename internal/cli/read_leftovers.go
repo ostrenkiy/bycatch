@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 3250
+const leftHookChars = 3750
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -121,6 +121,16 @@ var leftLook = "When your work is done, and before the message that ends it, run
 const leftFollow = "If one of them says how the person wants what you are asked to build or change, follow it without asking, and say in your reply that you did. " +
 	"Work beyond your task still needs their yes."
 
+// leftOnce keeps a session from asking what others have asked before it. A person who had said nothing, or
+// "do as you think best", got the same question in chat after chat
+// (docs/decisions/2026-12-27-a-question-is-asked-once.md).
+const leftOnce = "What waits for a person was put to them when it came up. Ask it again only if your task depends on the answer, or if they want to know what waits. "
+
+// leftToYou is what a session does with a question that the person hands back. The yes before a task or
+// an idea is filed stays with the person.
+const leftToYou = "If they leave a question to you, as with \"do as you think best\", decide it, say so in one line and close the note. " +
+	"Still ask about what can't be undone, costs money or reaches other people. It is no yes to an item that is prepared for one."
+
 // leftElsewhere lists the rules and the like that are on another branch only, with their reasons
 // where all are listed. Nothing else shows those: the item is sorted, and its text is gone from it.
 func leftElsewhere(items []loop.Elsewhere, most, chars int) string {
@@ -186,6 +196,9 @@ func leftText(s loop.State, v leftView) string {
 	}
 	if titles > 0 {
 		b.WriteString(leftAuthorship + " " + leftFollow + "\n")
+	}
+	if len(s.Waiting)+len(s.Proposed) > 0 {
+		b.WriteString(leftOnce + leftToYou + "\n")
 	}
 	b.WriteString(loopUnsent(s))
 	b.WriteString(leftDecisions(s.Decisions))

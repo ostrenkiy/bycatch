@@ -16,6 +16,6 @@ details were chosen by Claude and can be changed later:
   top and the old text stays, so that the reason for the change can be read. The same is said where a person has answered a note. The agent changes no other decision and names the one it changed, so
   nothing is rewritten silently.
 - **The titles are not listed.** They would cost every session, and a project can have hundreds.
-- **The brief may take 3,250 characters instead of 2,780,** so that the line takes no place from the notes.
+- **The brief may take 3,750 characters instead of 2,780,** so that the line takes no place from the notes.
 
 The skill for the cloud does not have the line. It is the same for every project and cannot name a place.
