@@ -317,28 +317,13 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		}
 		state = loopInView(l, cfg, state)
 		state.Decisions = l.Decisions(ctx)
-		// Once a day: every session starts with this block, and one line is not to become a nag.
-		if tally := loopTally(cfg); l.Rules.OfferAfter > 0 {
-			if t := tally.Read(); t.Offered.UTC().Format(time.DateOnly) != c.Now().UTC().Format(time.DateOnly) {
-				state.Groom = l.GroomDue(ctx, t, state.Asleep)
-				// Nothing on a cloud machine remembers that a session has looked, so each would do it anew.
-				if state.Groom != nil && state.Groom.Look != "" && c.Env.Get(envCloud) != "" {
-					state.Groom = nil
-				}
-				switch {
-				case state.Groom == nil:
-				case state.Groom.Asleep > 0:
-					// The inbox remembers it, for every machine. Where it cannot, nothing is offered.
-					if l.CleanUp(ctx, loop.CleanUpOffered) != nil {
-						state.Groom = nil
-					}
-				default:
-					tally.Offered(c.Now())
-				}
-			}
+		// The offer is made once and not again for weeks, so it is kept for a session that begins
+		// something: one that only goes on would spend it unseen.
+		if offerFits(in.Source) {
+			state.Groom = groomOffer(ctx, c, cfg, l, state.Asleep)
 		}
 		// One offer at a time: the next session makes the other.
-		left.offer = !(state.Groom != nil && state.Groom.Asleep > 0) && offerFits(in.Source) && offerDue(c, cfg, state)
+		left.offer = state.Groom == nil && offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state, left.told = &state, l.Rules.AskTold
 		return left
 	}

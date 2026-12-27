@@ -18,7 +18,11 @@ func TestTally(t *testing.T) {
 		all.Go(func() { c.Home(day) })
 	}
 	all.Wait()
-	c.Offered(day)
+	c.Offered(day, "s-1")
+	c.Offered(day.Add(time.Hour), "s-2")
+	if got := c.Read(); got.By != "s-1" {
+		t.Errorf("the first of two has the offer: %+v", got)
+	}
 	if got := c.Read(); got.Items != 50 || !got.Since.IsZero() || !got.Offered.Equal(day) {
 		t.Errorf("50 sessions at once: %+v", got)
 	}

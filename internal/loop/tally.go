@@ -36,8 +36,8 @@ const (
 type Tallied struct {
 	Items   int       // went home since the last grooming, or since it was put off
 	Since   time.Time // zero where neither has happened
-	Offered time.Time
-	Offers  int // on how many days it was offered since
+	Offered time.Time // the first offer of the last round, and the session that made it
+	By      string
 
 	Ran      time.Time
 	Prepared time.Time // the last proposal, and the item that asks a person about it
@@ -49,7 +49,9 @@ type Tallied struct {
 func (t Tally) Home(now time.Time)    { t.add(tallyHome, now, false) }
 func (t Tally) Groomed(now time.Time) { t.add(tallyGroomed, now, true) }
 func (t Tally) Later(now time.Time)   { t.add(tallyLater, now, false) } // a proposal still waits
-func (t Tally) Offered(now time.Time) { t.add(tallyOffered, now, false) }
+func (t Tally) Offered(now time.Time, session string) {
+	t.line(tallyOffered, now, " "+session, false)
+}
 
 // Ran notes that a scheduled run asked, and Prepared the item of a proposal.
 func (t Tally) Ran(now time.Time) { t.add(tallyRan, now, false) }
@@ -99,10 +101,11 @@ func (t Tally) Read() (out Tallied) {
 		case tallyHome:
 			out.Items++
 		case tallyGroomed, tallyLater:
-			out.Items, out.Since, out.Offered, out.Offers = 0, at, time.Time{}, 0
+			out.Items, out.Since, out.Offered, out.By = 0, at, time.Time{}, ""
 		case tallyOffered:
-			out.Offered = at
-			out.Offers++
+			if at.Sub(out.Offered) >= cleanUpRest {
+				out.Offered, out.By = at, more
+			}
 		case tallyRan:
 			out.Ran = at
 		case tallyPrepared:
@@ -125,26 +128,29 @@ type GroomDue struct {
 	From int    `json:"from,omitempty"`
 }
 
-// lookMost is on how many days a session is asked to count what stands in a place that only an
-// agent can read. Where it cannot, or does not do it, more asking does not help.
-const lookMost = 3
-
 // GroomDue says whether a grooming is worth offering. It counts what went home from this machine,
 // whatever the home. Where nothing was groomed yet it also looks at the places in files here,
 // because a project can come with a long list; for tasks in a tool that only the agent reads, it
 // asks the agent to count. Notes that sleep in the inbox come first: nothing else speaks for them.
-// asleep is how many do. Nothing goes over the network from here.
+// asleep is how many do. It says nothing while the offer rests (asleep.go).
 func (l *Loop) GroomDue(ctx context.Context, t Tallied, asleep int) *GroomDue {
 	// Where a scheduled run comes by, nobody needs to offer it. When it has not come for twice
 	// its period, the schedule is gone or its machine is off, and the offer is back.
 	if l.Rules.Every > 0 && l.Now.Sub(t.Ran) < 2*l.Rules.Every {
 		return nil
 	}
-	if l.asleepDue(ctx, t, asleep) {
-		return &GroomDue{Asleep: asleep}
+	if l.Now.Sub(t.Offered) < cleanUpRest || l.Now.Sub(t.Since) < cleanUpRest {
+		return nil
 	}
-	due := l.groomDue(ctx, t, l.Rules.OfferAfter)
-	if due != nil && due.Look != "" && t.Offers >= lookMost {
+	due := &GroomDue{Asleep: asleep}
+	if !l.AsleepDue(asleep) {
+		due = l.groomDue(ctx, t, l.Rules.OfferAfter)
+	}
+	if due == nil {
+		return nil
+	}
+	// The records are only read where there is something to offer.
+	if ends, err := l.resting(ctx); err != nil || len(ends) > 0 {
 		return nil
 	}
 	return due

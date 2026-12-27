@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -251,8 +252,29 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
 	state.Decisions = l.Decisions(c.Context())
-	state.Groom = l.GroomDue(c.Context(), loopTally(cfg).Read(), state.Asleep)
+	if err == nil {
+		state.Groom = groomOffer(c.Context(), c, cfg, l, state.Asleep)
+	}
 	return state, true, err
+}
+
+// groomOffer is the offer of a clean-up that this session is to make, or nil. An agent takes it with
+// that, so no other session makes it (loop.Offer). A person who looks at the brief by themselves and
+// a program that reads it as JSON leave it.
+func groomOffer(ctx context.Context, c *Context, cfg *project.Config, l *loop.Loop, asleep int) *loop.GroomDue {
+	tally := loopTally(cfg)
+	due := l.GroomDue(ctx, tally.Read(), asleep)
+	cloud := c.Env.Get(envCloud) != ""
+	switch {
+	case due == nil:
+		return nil
+	case cloud && (due.Look != "" || cfg.Server == ""):
+		// A machine of the cloud remembers nothing, so only an inbox that others see too can.
+		return nil
+	case !c.JSON && l.Who.Kind != api.KindPerson && !l.Offer(ctx, tally, cloud):
+		return nil
+	}
+	return due
 }
 
 // leftGroom is the one line that offers a grooming. The person decides, so it says how to pass

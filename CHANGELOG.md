@@ -10,6 +10,9 @@ turned down. Now each session hears at its start where decisions are kept and wh
 folder or file has no decision yet. What you say now always goes before an older decision: your agent corrects the old one,
 keeps its text below, and tells you.
 
+**A clean-up is offered once.** With a long list your agent could tell you in chat after chat that you can say "clean up", until you said no. Now one chat says it, and then all of them keep
+quiet about it for 30 days, on your other computers too. You can still say "clean up" at any time.
+
 **You are asked once.** A question that waited for you could come up in chat after chat, even after you had said "do as you think best". Now your agent asks it again only if its work
 depends on your answer. What you leave to it, it decides, tells you in one line and closes. It still asks about anything that can't be undone, costs money or reaches other people, and your
 yes before a task or an idea leaves the computer stays as it was.
