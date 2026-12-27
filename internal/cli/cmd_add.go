@@ -161,7 +161,7 @@ func addBefore(c *Context, l *loop.Loop, it buffer.Item) []addOlder {
 		return nil
 	}
 	var out []addOlder
-	for _, old := range loop.Before(hookFileItems(c.Context(), c, cfg, l.Buffer), it) {
+	for _, old := range loop.Before(fileItems(c.Context(), c, cfg, l.Buffer), it) {
 		out = append(out, addOlder{old.Ref, old.Title})
 	}
 	return out

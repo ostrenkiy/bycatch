@@ -119,7 +119,7 @@ type knownList struct {
 	spell []string // what the raw text of a file holds when it names such a string
 }
 
-// fileTools are the tools after which a session can hear of the note that fits a file. Codex reads
+// fileTools are the tools after which a session that has grown long can be reminded. Codex reads
 // files and runs tests with one and the same tool, and starts PowerShell for each hook on Windows, so
 // there the hook waits for a patch.
 func (h Harness) fileTools() string {

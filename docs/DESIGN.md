@@ -771,8 +771,7 @@ waits in the buffer, and `rule`, `procedure` and `plan` are placed by the agent.
   told", below). The preset says so, a file without the line does not, and a Bycatch from before the
   key refuses a file that has it. `origin` says what an item keeps of where it was noticed ("Where an item
   came from", below): `lines`, `facts` or `off`. The preset says `lines`, a file without it means `off`, and
-  an older Bycatch refuses the key too. `show_fitting = true` hands a session the one note that fits the file it
-  works on ("The note that fits", below). The preset says so, a file without it means no, and an older Bycatch refuses it.
+  an older Bycatch refuses the key too. `show_fitting` is a key of v0.8 and before; it is read and does nothing.
 - **`[weight]`** has `details`, which says what becomes of a small detail ("The three weights",
   below): `quiet`, `drop` or `entry`. The preset says `quiet`. A file without it was written before
   there was a choice and means `entry`, so nothing changes in a repository until somebody adds the
@@ -1535,8 +1534,7 @@ The brief, `sort` (with `--json` as `asleep`), and the overview all go by this (
 - Always in view, and counted first: what a person answered or approved and is not carried out yet, what failed
   or came back, what has a draft of the old night shift, the clean-up that was prepared, and what the session itself noted.
 - Then the newest. An item that was put to a person with the advice "Leave out" comes after all others.
-- Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, `sort ID` works on each,
-  and the note that fits a file is looked for among all.
+- Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, and `sort ID` works on each.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
 - A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
   say "clean up": on two days, and then not for 14 days, nor for 14 days after a clean-up or a "later". The inbox remembers this, among
@@ -1559,7 +1557,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
 - **Valid here, but on another branch only** (`internal/loop/elsewhere.go`): a rule, a decision or a fact that went into a file of the
   repository on another branch is listed too, as long as its copy is kept and the file here has no passage with half of its title's words. Nothing
   is said where the file on that branch lacks those words as well: it was written in other words then. Tasks and ideas are left out.
-- **`file`** runs after a tool has read or changed a file ("The note that fits", below). When it has no such note, and the record of the session
+- **`file`** runs after a tool has read or changed a file (Claude Code: `Read`, `Edit`, `Write`, `NotebookEdit` and a shell; Codex: `apply_patch`). When the record of the session
   has grown by 600 KB since the last time, it repeats in two sentences what is worth a note (`internal/cli/hook_remind.go`).
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
@@ -1632,38 +1630,7 @@ the person who decided.
 - **It ends on a reply that stands on its own,** because a program that reads only the last message
   of `codex exec` or `claude -p` would otherwise get an empty one.
 
-### The note that fits
-
-A list of everything that was left behind is easy to read past. So a session also gets the one note
-that is about the file in its hands (issue 104). `bycatch hook file` is the harness's `PostToolUse` hook, in
-Claude Code after `Read`, `Edit`, `Write`, `NotebookEdit` and `Bash`, in Codex after `apply_patch`. It
-prints `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":…}}`. Both harnesses put that
-text beside the result of the tool, where the agent reads it and the person does not.
-
-- **Which note fits** is said by `loop.Fitting`, from the files and the title alone. A file that the session changed is
-  enough where the note names at most two files, no other note is about that file, and the file is none that
-  every change touches, such as a changelog. In every other case half of the title's words, and at least two, have to be in
-  what the person asked last or in the name of the branch too: for a file that was only read, a folder, a larger
-  matter, several notes on one file. In doubt nothing is said.
-- **Never shown:** what the session noted itself, a locked note, one that the person has just named by its number, and one that was
-  shown to any session on this computer in the last seven days.
-- **Once in a session.** `<data dir>/.shown/` has a file for each session that was shown one. Of several hooks at the same moment, one
-  can create it. It holds the time, the number of the note and the project, and is deleted after 60 days.
-- **A helper that the session started gets none,** because it cannot tell the person. The session still can get it.
-- **What the agent reads** is the file, the number, title and reason of the note, that others wrote them, and what may come of it: one
-  sentence to the person with the question whether to do it, and nothing without a yes. Where it does not
-  belong, not a word.
-- **A project of its own.** The project is the one the file lies in, so it also works in a session above its repositories and in a second
-  working tree. A repository that nobody has let in is passed over.
-- **With a server** the list of notes, without their reasons, is kept beside the notes that wait
-  (`files.json`) and fetched again after 15 minutes, also when the server did not answer. The note itself is asked for before it is shown.
-- **It says nothing about what goes wrong,** because it would say so after every file. It gives itself 2 s. On Linux it takes 10 ms where
-  there is nothing to look for, and 41 ms with 200 notes and a session record of 8 MB. On Windows Claude Code waits about 95 ms, with the shell that starts it, and
-  Codex about 480 ms, of which PowerShell takes 390.
-
-`test/trial/one-note.sh` plays ten notes and twelve tasks with real agents.
-
-#### Looking back
+### Looking back
 
 A new inbox is empty, and what was lost before stands in the records that the harnesses keep of their
 sessions. `lookback` prepares them for the person's own agent (issue 128). It needs no project of

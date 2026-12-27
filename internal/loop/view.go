@@ -6,9 +6,8 @@ import (
 )
 
 // An inbox that nobody answers fills up. So the lists show the items that were noted last, as many as
-// the rules file says, and the rest sleep: they ask for nothing, nothing is deleted, and an item
-// that fits the file a session works on is looked for among all of them (Fitting). Why, and what
-// was tried: docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md
+// the rules file says, and the rest sleep: they ask for nothing, and nothing is deleted. Why, and what was tried:
+// docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md
 
 // InView is s with only the items that are in view, and with the number of those that sleep.
 // Those that never sleep (awake) can be more than the limit. keep names items of which only the

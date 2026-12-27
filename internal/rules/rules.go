@@ -245,7 +245,6 @@ type Rules struct {
 	AskAfter int           // a session is asked once it has this many items it was not asked about
 	AskTold  bool          // a session is asked once what it told the person and did not note
 	LinesOut bool          // with "lines", the lines go along to an inbox on a server too
-	ShowFit  bool          // a session is shown the one note that fits the file it works on
 	Origin   string        // what is noted about where a leftover came from: one of Origins
 	Details  string        // what becomes of a small detail: one of Details
 	Changes  string        // which changes name an item: one of Changes
@@ -289,7 +288,8 @@ type file struct {
 		AskTold  bool   `toml:"ask_told"`
 		Origin   string `toml:"origin"`
 		OnServer bool   `toml:"lines_on_server"`
-		ShowFit  bool   `toml:"show_fitting"`
+		// An old note that fits a file was shown up to v0.8. The key is still read, and nothing goes by it.
+		ShowFit any `toml:"show_fitting"`
 	} `toml:"buffer"`
 	Weight struct {
 		Details string `toml:"details"`
@@ -435,10 +435,10 @@ func Parse(text, name string) (*Rules, error) {
 			keys = append(keys[:5], fmt.Sprintf("%d more", n-5))
 		}
 		return nil, bad(shown, "has %s it does not know: %s", plural(n, "a key", "keys"), strings.Join(keys, ", ")).
-			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin, lines_on_server and show_fitting; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every", strings.Join(takes, ", "))
+			Hint("a kind takes is, home, %s, needs, ask_first and lifetime; [buffer] takes age_limit, in_view, ask_after, ask_told, origin and lines_on_server; [weight] takes details; [links] takes changes and left_behind; [groom] takes offer_after and every", strings.Join(takes, ", "))
 	}
 
-	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, ShowFit: f.Buffer.ShowFit, LinesOut: f.Buffer.OnServer, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
+	r := &Rules{File: name, AgeLimit: DefaultAgeLimit, InView: DefaultInView, AskAfter: DefaultAskAfter, AskTold: f.Buffer.AskTold, LinesOut: f.Buffer.OnServer, Origin: DefaultOrigin, Details: DefaultDetails, Changes: DefaultChanges, LeftBehind: DefaultLeft, instead: map[string]string{}}
 	if s := strings.TrimSpace(f.Buffer.AgeLimit); s != "" {
 		d, err := project.ParseDuration(s)
 		if err != nil || d < time.Minute {

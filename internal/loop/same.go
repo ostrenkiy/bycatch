@@ -3,6 +3,7 @@ package loop
 import (
 	"cmp"
 	"context"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,20 @@ const same = "the same as "
 
 // beforeMost is how many older notes are shown.
 const beforeMost = 8
+
+// fitFiles is how many files a note names at most to be about each of them. One that names more is a
+// larger matter, and nearly every change touches some part of it.
+const fitFiles = 2
+
+// passing are files that a change touches whatever it is about, by the start of their name.
+var passing = []string{"changelog", "changes.", "history.", "news.", "readme", "agents.md", "claude.md",
+	"go.mod", "go.sum", "package.json", "package-lock", "pnpm-lock", "yarn.lock", "cargo.toml", "cargo.lock", "pyproject.toml",
+	"poetry.lock", "uv.lock", "requirements", "gemfile", "composer.", "index.", "__init__.py", ".gitignore"}
+
+func passes(file string) bool {
+	name := strings.ToLower(path.Base(file))
+	return slices.ContainsFunc(passing, func(p string) bool { return strings.HasPrefix(name, p) })
+}
 
 // Before returns the notes that may be about the same matter as it, the likeliest first: they are
 // about the same file. Where the file says little, because every change touches it or the note names
@@ -141,4 +156,12 @@ func again(it buffer.Item, now time.Time) string {
 		text += "\nDone when: " + it.DoneWhen
 	}
 	return text
+}
+
+// unlined is a file of an item without its line.
+func unlined(file string) string {
+	if i := strings.LastIndexByte(file, ':'); i > 0 && strings.Trim(file[i+1:], "0123456789") == "" {
+		return file[:i]
+	}
+	return file
 }

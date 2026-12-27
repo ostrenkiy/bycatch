@@ -104,7 +104,7 @@ func codexPluginHooks() []hookEntry {
 // codexSays names each hook for the person who is asked to trust it.
 var codexSays = map[string]string{
 	eventStart: "show what is still open",
-	eventFile:  "look for an older note about the changed file",
+	eventFile:  "remind a long session what is worth a note",
 	eventStop:  "ask about notes that have no home yet",
 	eventEnd:   "record the end of the session",
 }

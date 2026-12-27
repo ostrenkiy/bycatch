@@ -13,6 +13,19 @@ import (
 // session of a few minutes gets none: with some real work a record has 0.8 MB (hook_told.go).
 const remindEvery = 600_000
 
+// hookFileRun prints the reminder where one is due. It runs after every tool that read or changed a
+// file, so it is quick, and says nothing about anything that goes wrong.
+func hookFileRun(c *Context, in hookInput) {
+	text := hookRemind(c, in)
+	if text == "" {
+		return
+	}
+	doc, err := encodeJSON(map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": "PostToolUse", "additionalContext": text}}, "")
+	if err == nil {
+		hookPrint(c, string(doc))
+	}
+}
+
 // hookRemind is the reminder where one is due, or "". Who does not want to be asked what was only
 // told (ask_told) is not reminded either.
 func hookRemind(c *Context, in hookInput) string {
@@ -33,7 +46,7 @@ func hookRemind(c *Context, in hookInput) string {
 		return ""
 	}
 	r, err := rulesFor(cfg)
-	if err != nil || r == nil || !r.ShowFit || !r.AskTold {
+	if err != nil || r == nil || !r.AskTold {
 		return ""
 	}
 	reminded := loopReminded(cfg)
