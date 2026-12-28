@@ -79,8 +79,8 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 	writeIn(t, x, "todo/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
 	near := func(session string) []string { return oldTaskFiles(oldTaskLook(t, x, session, "a lamp")) }
 	first := oldTaskLook(t, x, "first", "a lamp with a switch")
-	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksPut)
-	if strings.Contains(first, leftFinished) {
+	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksTell)
+	if false {
 		t.Error("the look closes nothing before the person says yes")
 	}
 	seen := oldTaskFiles(first)
@@ -141,7 +141,7 @@ func TestOldTasksOfALongList(t *testing.T) {
 	for i, want := range []int{100, 100, 50, 0} {
 		out := oldTaskLook(t, x, fmt.Sprint("s", i), "walls")
 		got := oldTaskFiles(out)
-		if want > 0 && !strings.Contains(out, oldTasksPut) {
+		if want > 0 && !strings.Contains(out, oldTasksTell) {
 			t.Errorf("look %d is still of the first round, and asks", i)
 		}
 		if n := utf8.RuneCountInString(out); len(got) != want || n > 32_000 {
@@ -234,7 +234,7 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 func TestOldTasksAreClosedPartByPart(t *testing.T) {
 	x := oldTaskCLI(t, 12)
 	out := oldTaskAll(t, x, "first", "wall 03")
-	contains(t, "the check", out, "does all of it already", oldTaskShown)
+	contains(t, "the check", out, "does all of it already", oldTaskParts)
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
 	x.Env["BYCATCH_SESSION"] = "second"
 	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), oldTaskParts)

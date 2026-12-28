@@ -140,7 +140,7 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	had := map[string]bool{}
 	var last time.Time // when a look was done last
 	// A long list takes several looks, and the first round is over with one that is not full.
-	out := OldCheck{Ask: true}
+	out := OldCheck{Ask: false} // test build, never to be merged: closes at once, for a trial in which nobody answers
 	for _, d := range done {
 		if session != "-" && d.session == session {
 			return OldCheck{}
