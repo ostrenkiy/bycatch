@@ -111,7 +111,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
   B-2  1d  no kind yet  "Tune the cache size"
   B-1  1d  no kind yet  "Fix the flaky login test"
-` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftAnswer + "\n"
+` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftNear + "\n" + leftAnswer + "\n"
 		if got != want {
 			t.Errorf("source %s: the hook prints:\n%s\nwant:\n%s", source, got, want)
 		}
@@ -153,7 +153,7 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 	x.Now = testNow.Add(5 * 24 * time.Hour)
 	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftAnswer+"\n")); n >= leftHookChars {
+	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftNear+"\n"+leftAnswer+"\n")); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
 	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, not listed here ("+brand.Cmd("sort", "--all")+")\n") {
