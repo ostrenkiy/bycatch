@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A short question gets one answer.** Asked "What comes first?", the agent could answer and then say the same again in other words, most of all in Codex. Now it answers once, and looks at the reasons behind your notes first. If you say more than a question, such as a wish or a decision, it still makes sure that this is noted.
+Codex also hears not to join a command of Bycatch with another one, so its first one no longer fails in the sandbox.
+
 **"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
 If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
 
@@ -23,6 +26,7 @@ A task that asks for several things counts as finished only when each of them is
 
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
+What you put off with "later" is left out of it for 30 days.
 
 **A fault is not forgotten.** When your agent finds a fault that hits somebody who uses your project, it still waits for your yes. If you don't answer, a later chat says it again in one line, by what goes wrong and for whom:
 on another day, then after three days, then once a week. Your yes, your no or "later" ends that.

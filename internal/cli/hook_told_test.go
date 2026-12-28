@@ -281,7 +281,7 @@ func TestASessionThatLookedBackIsNotAsked(t *testing.T) {
 	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
 	contains(t, "the brief", sortOK(t, x, "hook", "session-start", "--harness", "claude-code"), leftAnswer)
 	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "in-codex", "source": "startup"})
-	contains(t, "the brief in Codex", sortOK(t, x, "hook", "session-start", "--harness", "codex"), leftLook)
+	contains(t, "the brief in Codex", sortOK(t, x, "hook", "session-start", "--harness", "codex"), leftLook, leftAlone)
 	sortOK(t, x, "prime", "--mine")
 	sortOK(t, x, "prime", "--mine", "--told")
 	if q := toldStop(t, x, toldLong); q != "" {

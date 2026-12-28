@@ -1552,7 +1552,8 @@ The first time a list is looked through, in as many looks as it takes, the sessi
 - **Not after a list.** A reply that puts notes to the person (`◈`) would only be sent a second time, so the look back
   waits for the end of a later turn (issue 281). It also rests for five minutes in the session that ran `setup --here`.
 - **Not after a question to Bycatch.** A turn that only read through it, or that began with the list of the notes (`sort`,
-  `prime --overview`) and edited no file, was one, such as "What comes first?". The look back waits then too
+  `prime --overview`) and edited no file, was one, such as "What comes first?". So was one short question that got a
+  short reply without any tool (issue 428). The look back waits then too
   (issue 318). This is read in the records of Claude Code and Codex, whose formats nobody promises: in one that is not known it comes all the same.
 - **Again after four hours,** counted from the last question, in a session that goes on. Only what
   came since then counts: the last message, or as much more in the record, or a new reply in it.

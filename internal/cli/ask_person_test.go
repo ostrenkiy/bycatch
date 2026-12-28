@@ -101,6 +101,26 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 	x.Now = time.Time{}
 }
 
+// "Later" says that nobody is reminded of the note for a month, and the offer is a reminder too.
+func TestLaterBringsNoOffer(t *testing.T) {
+	x := sortCLI(t)
+	start := func(at time.Time) string {
+		t.Helper()
+		x.Now, x.Stdin = at, leftHookInput(t, x, map[string]any{"source": "startup"})
+		defer func() { x.Stdin = "" }()
+		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+	}
+	const offer = "Offer the person once"
+	sortOK(t, x, "add", "Which colour?", "--why", "x", "--kind", "question")
+	sortOK(t, x, "sort", "B-1", "--later")
+	if out := start(testNow.Add(24 * time.Hour)); strings.Contains(out, offer) {
+		t.Errorf("the person said later:\n%s", out)
+	}
+	sortOK(t, x, "add", "Which size?", "--why", "x", "--kind", "question")
+	contains(t, "another one waits", start(testNow.Add(24*time.Hour)), offer, "(1 note)")
+	contains(t, "the month is over", start(testNow.Add(32*24*time.Hour)), offer, "(2 notes)")
+}
+
 // Agents reword titles and leave ids out. The mark above the list says that the person has it, and
 // then the question about what was only told would bring the same list a second time.
 func TestStopIsSettledByAReplyWithTheList(t *testing.T) {

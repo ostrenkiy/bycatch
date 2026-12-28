@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -10,14 +11,49 @@ import (
 type codexStep struct {
 	command string // of a shell, else ""
 	edits   bool
+	ran     bool // it is there because it ran, and not because the agent asked for it
+	skill   bool // it only opened a skill, which counts as no work
 }
+
+// codexSteps gives the steps of a record to did. Newer versions of Codex write down twice what an agent does: the
+// JavaScript that asks for it, in which a command can stand in a variable, and then each command that ran and each file
+// that changed. So the first is held back until the turn is over, and what ran replaces it.
+type codexSteps struct {
+	held []codexStep
+	did  func(command string, edits bool)
+}
+
+func (c *codexSteps) take(steps []codexStep) {
+	for _, s := range steps {
+		switch {
+		case s.ran && s.skill:
+			c.held = nil
+		case s.ran:
+			c.held = nil
+			c.did(s.command, s.edits)
+		case !s.skill:
+			c.held = append(c.held, s)
+		}
+	}
+}
+
+// over is the end of a turn. What is still held back stands in a version that does not write down what ran.
+func (c *codexSteps) over() {
+	for _, s := range c.held {
+		c.did(s.command, s.edits)
+	}
+	c.held = nil
+}
+
+// codexQuiet are the items of a turn that are no use of a tool.
+var codexQuiet = []string{"HookPrompt", "AgentMessage", "Plan", "Reasoning", "ContextCompaction", "Sleep"}
 
 // codexCommand finds the commands in the JavaScript with which newer versions of Codex use their tools:
 // tools.exec_command({cmd: "bycatch sort"}). One that is put together from parts is not found.
 var codexCommand = regexp.MustCompile("\\bcmd[\"']?\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`)")
 
 // codexSkill matches a command that does nothing but open a skill, which Codex does with its shell.
-var codexSkill = regexp.MustCompile(`^(cat|sed|head|Get-Content)\b[^;&|\n]*\bSKILL\.md\S*$`)
+var codexSkill = regexp.MustCompile(`^(cat|sed|head|Get-Content)\b[^;&|\n]*\bSKILL\.md[^;&|<>\n]*$`)
 
 // codexLine reads what a line of Codex's record holds: whether the person says something there and what, and which tools
 // the agent uses. Codex promises no format; what is not known counts as a tool that is no command.
@@ -32,26 +68,33 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 			Command json.RawMessage `json:"command"`
 		} `json:"action"`
 		Item struct {
-			Type    string       `json:"type"`
-			Content []recordPart `json:"content"`
+			Type    string          `json:"type"`
+			Content json.RawMessage `json:"content"` // its parts are written in another way in other items
+			Command json.RawMessage `json:"command"`
 		} `json:"item"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return false, "", nil
 	}
+	ran := false
 	step := func(command string, edits bool) {
-		if !codexSkill.MatchString(strings.TrimSpace(command)) {
-			steps = append(steps, codexStep{command, edits || strings.Contains(command, "apply_patch")})
-		}
+		steps = append(steps, codexStep{command, edits || strings.Contains(command, "apply_patch"), ran, codexSkill.MatchString(strings.TrimSpace(command))})
 	}
 	switch p.Type {
 	case "user_message":
 		return true, p.Message, nil
 	case "item_completed":
-		// The Codex app and newer versions keep what the person said like this, and write no user_message. The tools stand
-		// in lines of their own there too.
-		if p.Item.Type == "UserMessage" {
-			return true, recordText(nil, p.Item.Content), nil
+		// The Codex app and newer versions keep what the person said like this, and write no user_message.
+		ran = true
+		switch {
+		case p.Item.Type == "UserMessage":
+			var parts []recordPart
+			json.Unmarshal(p.Item.Content, &parts)
+			return true, recordText(nil, parts), nil
+		case p.Item.Type == "CommandExecution":
+			step(codexShell(p.Item.Command), false)
+		case !slices.Contains(codexQuiet, p.Item.Type):
+			step("", p.Item.Type == "FileChange")
 		}
 	case "function_call":
 		if p.Name == "update_plan" || p.Name == "write_stdin" || p.Name == "wait" {
