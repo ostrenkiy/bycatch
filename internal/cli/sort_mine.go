@@ -187,7 +187,7 @@ func primeMine(c *Context, told bool) error {
 		}
 	}
 	if told {
-		parts = append(parts, toldText())
+		parts = append(parts, toldText(l.Rules))
 	}
 	if len(parts) == 0 {
 		c.Printf("this session left nothing in the buffer; %s lists what others left\n", brand.Cmd("sort"))
@@ -311,7 +311,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 			} else {
 				free("A smaller detail, and whatever you are in doubt about", "--drop")
 			}
-			b.WriteString(". Name in your reply what you dropped.\n")
+			b.WriteString(". Name in your reply what you dropped, and each find of yours that went onto the list.\n")
 			b.WriteString("What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.\n")
 		}
 		b.WriteString(mineHomes(r, ask))

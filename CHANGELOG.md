@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
+If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
+
 **Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that changed something gets up to three old tasks to check before it ends, those closest to its work first. The next session gets others, so in time each task has its turn.
 It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
 
