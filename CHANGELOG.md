@@ -8,6 +8,9 @@ its notes from here: the section has to be there before the version is tagged.
 **"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
 If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
 
+**You get the answer, not only the news that it is coming.** Now and then a chat in Claude Code ended on "I'm writing up the result now", and the result never came. Bycatch sees such an ending and has the agent write the answer.
+It works for messages in English.
+
 **You get one answer, and all of it.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in the first. In Claude Code the question now comes while the agent works,
 so it notes what would be lost first and answers once. Where it did answer already, it sends all of it again.
 

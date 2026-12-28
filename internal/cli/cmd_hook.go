@@ -383,6 +383,8 @@ type hookStopResult struct {
 	Cleanup bool `json:"cleanup,omitempty"`
 	// Closed is what it closed as solved without a person's yes, and did not tell them.
 	Closed []buffer.Item `json:"closed,omitempty"`
+	// Announced says that its reply only announced the answer (hook_ending.go).
+	Announced bool `json:"announced,omitempty"`
 }
 
 // hookStopRun is the stop hook: the end of a turn. below is the project when it lies below
@@ -398,6 +400,10 @@ func hookStopRun(ctx context.Context, c *Context, cfg, below *project.Config, ha
 	}
 	if err != nil {
 		return err
+	}
+	// It comes last, so that the answer is written after everything else.
+	if line := hookEnding(c, cfg, harness, in); line != "" {
+		res.Asked, res.Announced, res.Reason = true, true, strings.TrimSpace(res.Reason+" "+line)
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
