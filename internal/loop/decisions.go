@@ -14,24 +14,43 @@ import (
 // network from here. A person chose it for decisions, so it is likely to have some.
 func (l *Loop) Decisions(ctx context.Context) string {
 	k, ok := l.Rules.Kind("decision")
-	switch {
-	case !ok:
-		return ""
-	case k.Home == rules.HomeAgent:
-		return flat(rules.Shown(k.Place))
-	case k.Adapter() == nil || l.Homes == nil:
-		return ""
-	}
-	h, err := l.Homes(k)
-	if err != nil {
-		return ""
-	}
-	r, ok := h.(home.Reader)
 	if !ok {
 		return ""
 	}
-	if entries, err := r.Entries(ctx); err != nil || len(entries) == 0 {
-		return ""
+	place, _ := l.kept(ctx, k)
+	return place
+}
+
+// Tasks says where the open tasks of the project are kept, as Decisions does, and how many there are,
+// or 0 for a tool that only the agent reads.
+func (l *Loop) Tasks(ctx context.Context) (place string, count int) {
+	for _, k := range l.Rules.Kinds {
+		if k.NeedsDoneWhen() {
+			return l.kept(ctx, k)
+		}
 	}
-	return flat(k.Spot())
+	return "", 0
+}
+
+// kept is the place of a kind and how many entries it holds, or "" where there is nothing to read.
+func (l *Loop) kept(ctx context.Context, k rules.Kind) (string, int) {
+	switch {
+	case k.Home == rules.HomeAgent:
+		return flat(rules.Shown(k.Place)), 0
+	case k.Adapter() == nil || l.Homes == nil:
+		return "", 0
+	}
+	h, err := l.Homes(k)
+	if err != nil {
+		return "", 0
+	}
+	r, ok := h.(home.Reader)
+	if !ok {
+		return "", 0
+	}
+	entries, err := r.Entries(ctx)
+	if err != nil || len(entries) == 0 {
+		return "", 0
+	}
+	return flat(k.Spot()), len(entries)
 }

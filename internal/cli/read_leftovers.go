@@ -73,42 +73,69 @@ func leftTidy() string {
 // faster than they emptied it, and left a finished task in it
 // (docs/decisions/2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md). It has to hear the aim too, and
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
-const leftNotice = "Keep the project's task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
-	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
-	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
-	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
+const leftNotice = "Keep the task list short. Note right then, one by one, what they want for later and what they decide: a choice, limit, refusal or lasting wish that later work could get wrong. " +
+	"Keep to their words, \"not now\" is not \"never\", and say until when it holds if it ends. Of your own choices, note only one that is costly to undo. " +
+	"A find beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, something seen by the wrong person. " +
+	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. If a task covers it, add a line there instead. " + leftMost +
+	"Repair a small fault in a file that you change anyway, unless the person limited the work. " +
+	"Say anything else, a question too, once in your last message, unless work waits for the answer. " + leftFinished + leftMemory
 
-// leftDecisions sends a session to what was decided before it does something else. The inbox put
-// decisions into their place and named it to nobody, so the next agent proposed what the person had
-// turned down (docs/decisions/2026-12-27-the-brief-says-where-decisions-are.md).
-func leftDecisions(place string) string {
-	if place == "" {
+// leftPlaces sends a session to the open tasks and to what was decided before it does something else. The
+// inbox put both into their places and named them to nobody, so the next agent proposed what the person had
+// turned down (docs/decisions/2026-12-27-the-brief-says-where-decisions-are.md), and worked beside a task
+// that was finished or ruled out without seeing it
+// (docs/decisions/2026-12-28-the-brief-names-the-open-tasks-too.md).
+func leftPlaces(s loop.State) string {
+	var read []string
+	search := ""
+	switch tasks := cut(s.Tasks, 120); {
+	case tasks == "":
+	case s.TaskCount == 0 || s.TaskCount > leftNames:
+		search = "Search the open tasks in " + tasks + " for it too. "
+	default:
+		read = append(read, "the open tasks in "+tasks)
+	}
+	if s.Decisions != "" {
+		read = append(read, "the decisions in "+cut(s.Decisions, 120))
+	}
+	text := ""
+	switch {
+	case len(read) > 0:
+		text = "Before you change or propose something, read the names of " + strings.Join(read, " and ") + ", and open those that touch your work. " + search
+	case search != "":
+		text = "Before you change or propose something, search the open tasks in " + cut(s.Tasks, 120) + " for what touches your work. "
+	default:
 		return ""
 	}
-	return "Decisions of this project are kept in " + cut(place, 120) + ". Before you change or propose something, look through their titles and open those that bear on it. " +
-		"What the person says now goes before an older decision. " + leftReplaced + "\n"
+	if s.Decisions != "" {
+		text += "What the person says now goes before an older decision. " + leftReplaced
+	}
+	return strings.TrimSpace(text) + "\n"
 }
+
+// leftNames is how many tasks a session is asked to read the names of. A longer list costs every session
+// more than it brings, so it is searched.
+const leftNames = 150
 
 // leftReplaced keeps a decision from being followed after the person has changed their mind. A line that
 // sends sessions to the decisions gives an outdated one more weight too.
-const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, its title says it too, and the old text stays below. The file keeps its name. " +
-	"Change no other decision, and name in your last message the one you changed."
+const leftReplaced = "If their own words replace one, correct it in the same turn: its title and a line at its top say what holds now and since when, the old text stays below, the file keeps its name. " +
+	"Correct tasks, documents and comments that follow the old one too. Change no other decision, and name in your last message the one you changed."
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
-const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
+const leftMost = "At most 6 open tasks may be finds of agents. Beyond that, only tell the person. "
 
 // leftFinished has a session take a task out of the list instead of noting that it can go. The owner
 // chose on 2026-12-27 that this needs no question, because a closed task can be opened again. An agent
 // that is not told about a task that the person has decided against leaves it there and adds a question.
 // Where a task is a file or a line, agents close it by deleting it, so one that Git has not got yet stays
 // (docs/decisions/2026-12-27-an-uncommitted-task-is-never-deleted.md).
-const leftFinished = "Close a task in the list without asking if the code proves it finished, if it is there twice, if the person has decided against it, or if the project's own documents rule it out. " +
-	"Lose nothing in it that still holds, and tell the person. Do not delete one that is not committed to Git: mark it as closed there. "
+const leftFinished = "Close a task in the list without asking if the code proves it finished, if it is there twice, or if the person has decided against it or a document of the project rules it out. " +
+	"First save what still holds, and tell the person. Do not delete one that is not committed to Git: mark it as closed there. "
 
 // leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
 // decision into the first and noted nothing, and no other computer, person or agent saw it.
-const leftMemory = "If you have a memory of your own, note what the person says about this project here all the same, because that memory stays on this computer. " +
-	"What is only about the person or this computer belongs there and not here."
+const leftMemory = "What the person says about this project is noted here even if you have a memory of your own, which stays on this computer. What is only about them or this computer belongs there."
 
 // leftLook has a session look back before its last message. The hook at the end of a turn can only ask
 // afterwards, and the person then reads two messages that say much the same (issue 318). Told only that, some
@@ -213,7 +240,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftOnce + leftToYou + "\n")
 	}
 	b.WriteString(loopUnsent(s))
-	b.WriteString(leftDecisions(s.Decisions))
+	b.WriteString(leftPlaces(s))
 	b.WriteString(leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n")
 	return b.String()
 }
@@ -263,6 +290,7 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
 	state.Decisions = l.Decisions(c.Context())
+	state.Tasks, state.TaskCount = l.Tasks(c.Context())
 	if err == nil {
 		state.Groom = groomOffer(c.Context(), c, cfg, l, state.Asleep)
 	}

@@ -106,6 +106,11 @@ type State struct {
 	// (decisions.go). Only the brief sets it.
 	Decisions string `json:"decisions,omitempty"`
 
+	// Tasks is where the open tasks are kept, in the same way, and TaskCount how many there are, or 0
+	// for a tool that only the agent reads.
+	Tasks     string `json:"tasks,omitempty"`
+	TaskCount int    `json:"task_count,omitempty"`
+
 	// ByAgent are the places where the agent makes the entries itself, for what Unsorted has
 	// items of. Whoever lists the buffer hears of them before the first entry is made.
 	ByAgent []Reach `json:"by_agent,omitempty"`

@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Your agent knows what is on the list before it begins.** Each session now hears where your open tasks are and reads their names, together with those of your decisions. So it can see that something is planned already, done or ruled out.
+A list of more than 150 is searched instead. When you change a decision, your agent also corrects the tasks and documents that still follow the old one, and a decision that ends says until when it holds.
+
 **"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
 If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
 
