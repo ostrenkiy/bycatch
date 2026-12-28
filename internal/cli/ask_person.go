@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -81,37 +82,32 @@ const (
 // perhaps of answering notes, and the offer of the day would be spent unseen.
 func offerFits(source string) bool { return source == "" || source == "startup" || source == "clear" }
 
-// offerDue reports whether the session that starts now is to offer the person to go through what
-// waits for them, and notes that it does.
-func offerDue(c *Context, cfg *project.Config, s loop.State) bool {
-	s = withoutFaults(s)
-	if len(s.Waiting)+len(s.Proposed) == 0 || cfg.DataDir == "" || c.Env.Get(envCloud) != "" {
-		return false
+// waitsOffer makes the session that starts now offer the person to go through what waits for them, and
+// notes that it does. "" is no offer.
+func waitsOffer(ctx context.Context, c *Context, cfg *project.Config, l *loop.Loop, s loop.State) string {
+	// What the person is reminded of by its title is no part of it (remindLines).
+	waits := slices.DeleteFunc(slices.Concat(s.Waiting, s.Proposed), func(e loop.Entry) bool { return loop.IsFault(e.Item) })
+	if cfg.DataDir == "" || c.Env.Get(envCloud) != "" {
+		return ""
 	}
 	asked := loopAsked(cfg)
 	last, _, ok := asked.Last(offerKey)
 	since := c.Now().Sub(last)
 	fresh := func(e loop.Entry) bool { return e.AskedAt.After(last) || e.NotedAt.After(last) }
-	if !ok || since < offerRest || since < offerAgain && !slices.ContainsFunc(s.Waiting, fresh) && !slices.ContainsFunc(s.Proposed, fresh) {
-		return false
+	due := func() bool {
+		return ok && len(waits) > 0 && since >= offerRest && (since >= offerAgain || slices.ContainsFunc(waits, fresh))
 	}
-	return asked.Add(offerKey, 0, c.Now())
-}
-
-// waitsLine makes the session offer it.
-func waitsLine(s loop.State) string {
-	s = withoutFaults(s)
-	n := len(s.Waiting) + len(s.Proposed)
+	if !due() {
+		return ""
+	}
+	// Only now, because it asks the inbox once more.
+	off := l.PutOff(ctx)
+	waits = slices.DeleteFunc(waits, func(e loop.Entry) bool { return off(e.Item) })
+	if !due() || !asked.Add(offerKey, 0, c.Now()) {
+		return ""
+	}
 	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%[1]s) here in the chat. Say in a few words what they are about, without ids: nobody goes through \"%[1]s\". If they want to, %[2]s says how.\n",
-		plural(n, "note", "notes"), brand.Cmd("prime", "--overview"))
-}
-
-// withoutFaults leaves out what the person is reminded of by its title (remindLines).
-func withoutFaults(s loop.State) loop.State {
-	fault := func(e loop.Entry) bool { return loop.IsFault(e.Item) }
-	s.Waiting = slices.DeleteFunc(slices.Clone(s.Waiting), fault)
-	s.Proposed = slices.DeleteFunc(slices.Clone(s.Proposed), fault)
-	return s
+		plural(len(waits), "note", "notes"), brand.Cmd("prime", "--overview"))
 }
 
 const (

@@ -261,7 +261,7 @@ func runHook(c *Context) error {
 	}
 	text += oldStart(ctx, cfg)
 	// One offer at a time: the next session makes this one.
-	if left.on && left.err == nil && !left.offer && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
+	if left.on && left.err == nil && left.offer == "" && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {
 		text += newerLine(ctx, c, cfg)
 	}
 	if below != nil && text != "" {
@@ -289,7 +289,7 @@ type hookLeft struct {
 	told  bool        // session-start: the session is to look back before its last message
 	look  string      // session-start: how it is told so
 	near  bool        // session-start: there is a list whose old tasks it can check
-	offer bool        // session-start: the session offers the person to go through what waits
+	offer string      // session-start: what makes the session offer the person to go through what waits
 
 	// remind are the faults that this session-start reminds the person of.
 	remind []loop.Entry
@@ -334,7 +334,9 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		if offerFits(in.Source) && len(left.remind) == 0 {
 			state.Groom = groomOffer(ctx, c, cfg, l, state.Asleep)
 		}
-		left.offer = len(left.remind) == 0 && state.Groom == nil && offerFits(in.Source) && offerDue(c, cfg, state)
+		if len(left.remind) == 0 && state.Groom == nil && offerFits(in.Source) {
+			left.offer = waitsOffer(ctx, c, cfg, l, state)
+		}
 		left.state, left.told, left.look = &state, l.Rules.AskTold, leftLook
 		if handsOver(harness) {
 			left.look = leftAnswer
@@ -368,10 +370,7 @@ func (l hookLeft) text() string {
 		if l.told {
 			text += l.look + "\n"
 		}
-		if l.offer {
-			text += waitsLine(*l.state)
-		}
-		text += remindLines(l.remind)
+		text += l.offer + remindLines(l.remind)
 		return text
 	}
 	return ""
