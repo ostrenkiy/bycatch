@@ -8,6 +8,10 @@ A session ends and its context goes with it, so such a repository has an inbox f
 A leftover is noted with `{{.Name}} add` when it turns up, and `--why` takes the reason, because without it nobody can tell later whether the item still matters. Before the session stops, it sorts what it noted: `{{.Name}} sort` lists the items, and each is done, sent to its home, or dropped. Done means its work is finished, not only noted.
 
 {{if not .Chosen}}If no brief of unsorted leftovers is in context yet, run `{{.Name}} prime`: without it no session sees what earlier ones left. {{end}}The `{{.Skill}}` skill explains the kinds and sorting.
+{{- if not (or .Computer .Chosen)}}
+
+Where the `{{.Name}}` command is not found, this section does not apply: install nothing, and do not mention it unless the person asks. `{{.RulesFile}}` names where tasks and decisions are kept.
+{{- end}}
 {{- if ne .Changes "off"}}
 
 {{if eq .Changes "always"}}Every change has an item; where the work has none, make one first.{{else}}When the work has an item, the change and the item name each other. A change without one is fine.{{end}} Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.
