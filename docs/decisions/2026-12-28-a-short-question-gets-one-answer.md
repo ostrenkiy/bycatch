@@ -14,7 +14,13 @@ Chosen by Claude while repairing it, and easy to change:
 
 What this can cost: a wish put as one short question, which the agent answers without noting it, in a chat that ends there.
 
+## What comes first needs a look
+
+Tried with this repair, Codex answered "What comes first?" once in each of six chats, but from the titles alone. It named a clear bug and missed the conflict that hit more people. So the brief says, in every harness, to run `bycatch prime --overview` before the answer: it has the
+reasons.
+
 ## Commands stand alone in Codex
 
 The rules that setup writes let `bycatch prime` and others out of Codex's sandbox. They match only a command that stands alone. In most chats the agent opened the skill and ran one in the same line, before it could read there how to do it, and had to run it
-again. So the brief says it, in Codex only.
+again. So the brief says it, in Codex only. The first wording, "run each command alone", may have kept it from
+looking at all, so it now only speaks of joining.
