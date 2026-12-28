@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -287,9 +288,13 @@ type hookLeft struct {
 	state *loop.State // session-start: what the buffer holds
 	told  bool        // session-start: the session is to look back before its last message
 	offer bool        // session-start: the session offers the person to go through what waits
-	end   *buffer.End // session-end: the record that was written, if any
-	held  int         // how many notes wait until somebody lets the repository in
-	err   error
+
+	// remind are the faults that this session-start reminds the person of.
+	remind []loop.Entry
+
+	end  *buffer.End // session-end: the record that was written, if any
+	held int         // how many notes wait until somebody lets the repository in
+	err  error
 }
 
 // hookLeftovers does the loop's part of a session-start or a session-end, as the
@@ -315,15 +320,19 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			left.err = err
 			return left
 		}
+		// Before the view, because a fault that has got old must not sleep. All of this is said once
+		// and then not for days, so it is kept for a session that begins something: one that only
+		// goes on would spend it unseen.
+		if offerFits(in.Source) {
+			left.remind = l.Remind(ctx, slices.Concat(state.Proposed, state.Waiting))
+		}
 		state = loopInView(l, cfg, state)
 		state.Decisions = l.Decisions(ctx)
-		// The offer is made once and not again for weeks, so it is kept for a session that begins
-		// something: one that only goes on would spend it unseen.
-		if offerFits(in.Source) {
+		// One thing at a time: the next session makes the offers.
+		if offerFits(in.Source) && len(left.remind) == 0 {
 			state.Groom = groomOffer(ctx, c, cfg, l, state.Asleep)
 		}
-		// One offer at a time: the next session makes the other.
-		left.offer = state.Groom == nil && offerFits(in.Source) && offerDue(c, cfg, state)
+		left.offer = len(left.remind) == 0 && state.Groom == nil && offerFits(in.Source) && offerDue(c, cfg, state)
 		left.state, left.told = &state, l.Rules.AskTold
 		return left
 	}
@@ -353,6 +362,7 @@ func (l hookLeft) text() string {
 		if l.offer {
 			text += waitsLine(*l.state)
 		}
+		text += remindLines(l.remind)
 		return text
 	}
 	return ""

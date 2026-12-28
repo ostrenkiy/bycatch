@@ -75,7 +75,7 @@ func leftTidy() string {
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
 const leftNotice = "Keep the project's task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
-	"Say where it is, who is hit and how, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
+	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
 	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
 
 // leftDecisions sends a session to what was decided before it does something else. The inbox put

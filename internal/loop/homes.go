@@ -133,7 +133,7 @@ func (l *Loop) handoff(it buffer.Item, k rules.Kind, partOf string, a SendArgs) 
 	if partOf != "" {
 		record = append(record, "--part-of", inCommand(partOf, "PLACE"))
 	}
-	it.Why = withoutAdvice(it.Why) // the agent copies it word for word
+	it.Why = WithoutAdvice(it.Why) // the agent copies it word for word
 	h := &Handoff{Place: place, With: rules.Shown(k.With), How: k.How, Check: l.Rules.Personal && homes.Each(k.Place), PartOf: partOf, Noticed: l.Noticed(it), Record: brand.Cmd(record...)}
 	if rules.TopicOf(k.Name).Flag != "" {
 		h.Add = l.addition(it, a.Date)

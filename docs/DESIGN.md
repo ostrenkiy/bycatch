@@ -300,7 +300,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
 | `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]]` |
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
-| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
+| `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --later \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
 | `groom` | `[--list [--only KINDS]] [--ask FILE [--show N]] [--count FILE [--yes N,N]] [--applied] [--later] [--last] [--every PERIOD] [--scheduled] [--prepared FILE]` |
 | `homes` | – |
@@ -1186,7 +1186,10 @@ session noted besides is asked about a turn later. The item of a prepared clean-
 The mark says how many list lines the message has. After `--ask`, a last message with fewer of them, and none that
 went out through a tool, does not have the proposal in it: the agent is asked for it once.
 
-Once in 20 hours, on each computer, the brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits.
+The brief of a session that starts, not of one that is resumed, also makes a session offer the person to go through what waits, on each computer by itself.
+It does so once. The next offer comes when something new waits, seven days after the last at the earliest, or after 30 days (issue 406).
+A fault that hits somebody is left out of that offer. Its reason begins with "Fault: ", and a session that starts is told to remind the person of it by what goes wrong and for whom: on another day, then after three
+days, then every seven, and in one session a day at most (issue 408). `sort ID --later` keeps it quiet for 30 days. The inbox keeps when that was, among the records of closed sessions under the name `the faults`.
 Not where `CLAUDE_CODE_REMOTE` is set: every cloud session is a new machine, on which nothing remembers the
 offer. The time stands in `asked.log`.
 
@@ -1367,6 +1370,7 @@ shows that item. One flag says how the item leaves:
 | `--answer TEXT` | a person's answer to a question; an agent adds `--owner NAME`. The item is a leftover again, with the answer on it and no kind, and is asked about once more |
 | `--ask` | prepares it like `--send` and leaves it to a person ("A person's yes", below); takes the same flags |
 | `--yes`, `--no` | a person's word on one or several prepared items; an agent adds `--by NAME` |
+| `--later` | a person's "later": the item goes on waiting, and nobody is reminded of it for 30 days |
 | `--undo` | brings back what `--done`, `--drop`, `--no` or `--placed` took out, for 14 days, with its text and under its id |
 | `--dropped`, without an item | lists what was dropped and can be brought back |
 | `--kind K` alone | sets the kind without sorting |
@@ -1416,7 +1420,8 @@ no. `--ask` does the same for one item, whatever the file says.
   next `--send` needs no other. For a kind of `agent` the yes prints what belongs in the entry; a yes that
   a person gives at a terminal leaves that to the next session.
 - **Several items are independent.** One that fails keeps no other from going. Each has its line, and the
-  exit code is that of the first failure. With `--json` several items give `results`, one entry for each
+  exit code is that of the first failure. The same goes for `--done`, `--drop`, `--send`, `--ask`, `--undo` and `--kind`
+  with several ids; what says something about one item, such as `--done-when` or `--under`, takes one (issue 199). With `--json` several items give `results`, one entry for each
   with a `result` or an `error`.
 - **The brief, the list and the `stop` hook** keep such items apart from the unsorted ones and from the
   questions; in JSON they are `proposed`. The hook says before the sort that a send only prepares, and
@@ -1523,7 +1528,7 @@ An idea that stands only in a reply or on a page is lost when the person does no
 buffer knows nothing of it (issue 109). So the `stop` hook puts one more question to the agent,
 once in a session, whether or not it noted something: look back at what you told the person, note
 what nobody has carried out, and prepare it with `sort --ask ID`, which leaves it to the person.
-The reason begins with the agent's advice, "Keep: " or "Leave out: ". `prime`, the overview and
+The reason begins with the agent's advice, "Fault: ", "Keep: " or "Leave out: ". `prime`, the overview and
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
 for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
 the person who decided.
