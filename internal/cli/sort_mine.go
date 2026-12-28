@@ -282,7 +282,8 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 		b.WriteString(fmt.Sprintf("This session noted %s that %s not sorted yet. ", plural(n, "leftover", "leftovers"), one(n, "is", "are")))
 		if answered, _ := splitAnswered(ask.Sort); len(answered) > 0 {
 			b.WriteString("A person answered: tell them that you have it and what follows, and sort the item by it. " +
-				"Work that this turn was not about waits: ask before you change a file for it. " + leftToYou + " ")
+				"Work that this turn was not about waits: ask before you change a file for it. " +
+				"A written decision does not wait. " + leftReplaced + " " + leftToYou + " ")
 		}
 		if r.Details == rules.DetailsEntry {
 			b.WriteString("Sort each before you stop: do it, send it home, or drop it.\n")

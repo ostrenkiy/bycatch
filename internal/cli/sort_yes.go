@@ -10,7 +10,7 @@ import (
 )
 
 // A person says yes or no to what was prepared (package loop, yes.go). The word can be for many
-// items at once, so this is the one way of `sort` that takes several.
+// items at once.
 
 // sortAll stands for every item that waits for a yes.
 const sortAll = "all"
@@ -62,8 +62,7 @@ func sortNoID(word string) *api.Error {
 		Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
 }
 
-// sortSay passes a yes or a no on for each item. One that fails does not keep the others from
-// going: each says what came of it, and the command fails with the class of the first failure.
+// sortSay passes a yes or a no on for each item.
 func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) error {
 	ids, err := sortIDs(c, l, words)
 	if err != nil {
@@ -91,6 +90,12 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		c.printResult(l, res, sortResultText(res, false, false, false))
 		return nil
 	}
+	return sortEach(c, l, ids, one, func(res loop.Result) string { return sortResultText(res, false, false, false) })
+}
+
+// sortEach does the same with several items. One that fails does not keep the others from going:
+// each says what came of it, and the command fails with the class of the first failure.
+func sortEach(c *Context, l *loop.Loop, ids []int64, one func(int64) (loop.Result, error), text func(loop.Result) string) error {
 	var out []sortWord
 	code := api.ExitOK
 	for _, id := range ids {
@@ -112,7 +117,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 	} else {
 		for _, w := range out {
 			if w.Error == nil {
-				c.printResult(l, *w.Result, sortResultText(*w.Result, false, false, false))
+				c.printResult(l, *w.Result, text(*w.Result))
 				continue
 			}
 			c.Printf("! %s: %s\n", w.ID, readPlain(w.Error.Message))

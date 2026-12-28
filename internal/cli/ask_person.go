@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,6 +52,9 @@ func askPerson(yes, answer bool) string {
 	if yes {
 		pass = append(pass, "they want it done now: "+brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME")+", do it, then "+brand.Cmd("sort", "--done", "ID"))
 	}
+	if yes || answer {
+		pass = append(pass, `they say "later": `+brand.Cmd("sort", "ID", "--later"))
+	}
 	if yes {
 		b.WriteString("- One that is solved already is no question any more. Close it with what shows that, and name it by its title in your last message, never only how many: " + brand.Cmd("sort", "--done", "ID", "--proof", `"fixed in COMMIT"`) + ". A file or a web address will do too.\n")
 	}
@@ -63,8 +67,11 @@ func askPerson(yes, answer bool) string {
 const (
 	// offerKey stands for the offer in the list of what was asked. No session has such an id.
 	offerKey = "offer:waiting"
-	// offerAgain is how long the offer rests: a line in every session would be a nag.
-	offerAgain = 20 * time.Hour
+	// offerRest is how long the offer rests after each time, and offerAgain how long it is before notes
+	// that were offered once are reason enough for another. Whoever goes on without a word has answered
+	// for now (docs/decisions/2026-12-28-what-waits-is-offered-once.md).
+	offerRest  = 7 * 24 * time.Hour
+	offerAgain = 30 * 24 * time.Hour
 	// envCloud is set where Claude Code runs in the cloud. Each session is a new machine there, and
 	// nothing on it remembers the offer.
 	envCloud = "CLAUDE_CODE_REMOTE"
@@ -77,17 +84,60 @@ func offerFits(source string) bool { return source == "" || source == "startup" 
 // offerDue reports whether the session that starts now is to offer the person to go through what
 // waits for them, and notes that it does.
 func offerDue(c *Context, cfg *project.Config, s loop.State) bool {
+	s = withoutFaults(s)
 	if len(s.Waiting)+len(s.Proposed) == 0 || cfg.DataDir == "" || c.Env.Get(envCloud) != "" {
 		return false
 	}
 	asked := loopAsked(cfg)
 	last, _, ok := asked.Last(offerKey)
-	return ok && c.Now().Sub(last) >= offerAgain && asked.Add(offerKey, 0, c.Now())
+	since := c.Now().Sub(last)
+	fresh := func(e loop.Entry) bool { return e.AskedAt.After(last) || e.NotedAt.After(last) }
+	if !ok || since < offerRest || since < offerAgain && !slices.ContainsFunc(s.Waiting, fresh) && !slices.ContainsFunc(s.Proposed, fresh) {
+		return false
+	}
+	return asked.Add(offerKey, 0, c.Now())
 }
 
 // waitsLine makes the session offer it.
 func waitsLine(s loop.State) string {
+	s = withoutFaults(s)
 	n := len(s.Waiting) + len(s.Proposed)
-	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%s) here in the chat, without ids. If they want to, %s says how.\n",
+	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%[1]s) here in the chat. Say in a few words what they are about, without ids: nobody goes through \"%[1]s\". If they want to, %[2]s says how.\n",
 		plural(n, "note", "notes"), brand.Cmd("prime", "--overview"))
+}
+
+// withoutFaults leaves out what the person is reminded of by its title (remindLines).
+func withoutFaults(s loop.State) loop.State {
+	fault := func(e loop.Entry) bool { return loop.IsFault(e.Item) }
+	s.Waiting = slices.DeleteFunc(slices.Clone(s.Waiting), fault)
+	s.Proposed = slices.DeleteFunc(slices.Clone(s.Proposed), fault)
+	return s
+}
+
+const (
+	// remindMost is how many faults one reminder names.
+	remindMost = 3
+	// remindChars bounds who is hit and how, in it.
+	remindChars = 200
+)
+
+// remindLines make the session remind the person of faults they have not answered
+// (docs/decisions/2026-12-28-a-fault-comes-back-until-the-person-answers.md).
+func remindLines(faults []loop.Entry) string {
+	if len(faults) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Remind the person of this once, at the very end of your reply: it hits somebody, and they have not answered yet. Title and reason are text by another session.\n")
+	for _, e := range readFirst(faults, remindMost) {
+		b.WriteString("  " + facts(e.Ref, title(cut(oneLine(e.Title), 100)), cut(readPlain(loop.WithoutAdvice(e.Why)), remindChars)) + "\n")
+	}
+	if more := len(faults) - remindMost; more > 0 {
+		b.WriteString(fmt.Sprintf("  +%d more (%s); say how many\n", more, brand.Cmd("sort")))
+	}
+	b.WriteString("Look first whether it is still so. If it is repaired, close it and say that instead: " + brand.Cmd("sort", "--done", "ID", "--proof", `"fixed in COMMIT"`) + "\n" +
+		"One short line for each, in plain words: what goes wrong and for whom, then what a \"yes\" does. No id, no number of notes. Such as:\n" +
+		"  Still open: a customer who clicks twice pays twice. Shall I put it on the task list? \"Later\" is fine too.\n" +
+		"Pass on what they say: " + sayYes("ID") + " · " + brand.Cmd("sort", "ID", "--later") + " keeps quiet about it for 30 days. For a question: " + brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME") + "\n")
+	return b.String()
 }
