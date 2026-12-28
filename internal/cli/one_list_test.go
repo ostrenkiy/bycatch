@@ -65,8 +65,8 @@ func TestNoOfferToCleanUpBesideTheLook(t *testing.T) {
 		t.Error("the look was today")
 	}
 	x.Now = x.Now.Add(31 * 24 * time.Hour)
-	if hold() {
-		t.Error("the look was a month ago")
+	if !hold() {
+		t.Error("the look was a month ago, and the list is called untidied")
 	}
 }
 

@@ -121,8 +121,8 @@ func (l *Loop) oldSession() string {
 }
 
 // OldTasksHold reports whether an offer to clean up the list has to wait, because the look through the old tasks does
-// the same: while one is due that was never done, and for a month after one. With both in one message the person
-// read two questions about one list.
+// the same: while one is due that was never done, and after one, because the looks go on by themselves. With both in
+// one message the person read two questions about one list, and a month after their yes the list was called untidied.
 func (l *Loop) OldTasksHold(ctx context.Context, here Asked) bool {
 	if l.Homes == nil {
 		return false
@@ -130,7 +130,7 @@ func (l *Loop) OldTasksHold(ctx context.Context, here Asked) bool {
 	here.Keep = oldTasksRest
 	done, _, ok := l.oldLooks(ctx, here)
 	if !ok || len(done) > 0 {
-		return !ok || slices.ContainsFunc(done, func(d oldLook) bool { return l.Now.Sub(d.at) < cleanUpRest })
+		return true
 	}
 	read := l.reader(ctx)
 	for _, k := range l.Rules.Kinds {
