@@ -112,6 +112,11 @@ func loopReminded(cfg *project.Config) loop.Asked {
 	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "reminded.log")}
 }
 
+// loopOldTasks is the list of the old tasks that sessions on this machine were given to check.
+func loopOldTasks(cfg *project.Config) loop.Asked {
+	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "old-tasks.log")}
+}
+
 // closeBuffers releases every buffer the command opened.
 func (c *Context) closeBuffers() {
 	fmt.Fprint(c.Stderr, c.loopCopied())
