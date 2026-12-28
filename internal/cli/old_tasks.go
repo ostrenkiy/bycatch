@@ -121,7 +121,7 @@ var oldTasksPut = "In this look you close nothing yourself and change no task. N
 	brand.Cmd("add", "\"Close N old tasks that are over\"", "--kind", "question", "--why", "\"...\"") + ". The reason begins with \"After a yes: look at each once more, write into it what shows that it is over, and close it.\" Then come the number or name of each and in a few words what shows it, 4,000 characters at most. " +
 	"Then do what the person asked for. If any can go, the message with their answer ends with a few lines: how many old tasks can go, one line for each reason (done already, there twice, decided against, no longer there) with their numbers or names, " +
 	"and last the question whether you may close them. One \"yes\" is enough, or \"yes, but not\" and a number. Say nothing about those that stay.\n" +
-	"After their yes look at each once more, write into it what shows that it is over, and close it in the way others were closed there, in a commit of its own if you commit. Then answer the note and take it out: " +
+	"After their yes, which can come days later, read each file again as it is then. One that has changed since stays if it is not clearly over, and you say so. Into each other one write what shows that it is over, and close it in the way others were closed there, in a commit of its own if you commit. Then answer the note and take it out: " +
 	brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME") + ", then " + brand.Cmd("sort", "ID", "--done") + ".\n"
 
 // oldTasksTell is how the person hears of a later look. It closes without a question, so the message says how
