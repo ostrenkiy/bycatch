@@ -8,7 +8,7 @@ time an agent ran it, and the look back asked every session of the next hours to
 Now one session offers it. Then all are quiet for 30 days, also if the person says nothing. The details were chosen by Claude and can be changed later:
 
 - **Silence counts like "later".** Whoever reads an offer and goes on has answered it for now.
-- **30 days, for every reason to offer one.** A list that is still long after a month may be named once more. Notes that sleep had a rule of their own, two days and then 14 of rest: one rule is
+- **30 days, for every reason to offer one.** A list that is still long after a month may be named once more. (Replaced on 2026-12-28: [it is not](2026-12-28-an-offer-not-taken-is-over.md), unless enough came in since.) Notes that sleep had a rule of their own, two days and then 14 of rest: one rule is
   easier to know. This replaces that point of [twenty notes are in view](2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md), and "three days at most" of
   [the agent counts it](2026-12-25-a-long-list-is-offered-a-clean-up-on-the-first-day-and-the-agent-counts-it.md).
 - **The inbox remembers it,** so that it holds for other computers and for the cloud. It uses the records of closed sessions, so no format changes. An older version that reads such a record keeps
