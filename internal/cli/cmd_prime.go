@@ -29,7 +29,7 @@ func init() {
 
 const primeHelp = `usage: {cmd} prime
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told] [--near TEXT] | --near TEXT | --change
+       {cmd} prime --mine [--told] | --near TEXT | --change
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -39,7 +39,7 @@ them with their reasons.
                    files: what waits for a person, what is next or in progress
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
-  --near TEXT      a few old tasks to check, nearest to what you changed first
+  --near TEXT      a few old tasks to check, nearest to what you will change
   --change         what to tell the reviewers of this branch that it left behind
   --from -         take the open tasks of a tracker or any other tool from
                    stdin: a line of JSON for each with place, title, text and
@@ -59,9 +59,9 @@ func runPrime(c *Context) error {
 		}
 		return primeChange(c)
 	}
-	if c.Has("near") && !c.Bool("mine") {
-		if c.Bool("overview") || c.Has("from") {
-			return usagef("--near goes with --mine, or alone")
+	if c.Has("near") {
+		if c.Bool("mine") || c.Bool("overview") || c.Has("from") {
+			return usagef("--near is a check of its own, before the work: give it alone").Hint("%s", brand.Cmd("prime", "--near", nearWords))
 		}
 		return primeNear(c)
 	}

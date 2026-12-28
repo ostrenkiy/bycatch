@@ -115,14 +115,17 @@ const leftMemory = "If you have a memory of your own, note what the person says 
 // agents answered first and looked back then (issue 411). "When your work is done" has to stay: without it
 // they looked back in the middle of the work, and one ended without an answer. In Claude Code leftAnswer
 // stands in its place.
-var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says. If you changed something, add --near " + nearWords + ", in a few words: it names old tasks that may be done. " +
+var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says. " +
 	"Answer only after that, or they read it twice. A short answer needs none of this."
 
 // leftAnswer is for Claude Code, where the question of the look back comes beside the first tool
 // (hook_hand.go). A command that every session ran at its end made some write the same answer twice: after
 // a command an agent writes again.
-var leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes. " +
-	"If you changed something, run " + brand.Cmd("prime", "--near", nearWords) + " before your last check, with a few words on it: it names old tasks that may be done."
+var leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes."
+
+// leftNear has a session check old tasks before its work. It stood right before the last message once, and some turns
+// ended with the line that a last check is going on, without an answer (issue 415).
+var leftNear = "If your task will change the project, run " + brand.Cmd("prime", "--near", nearWords) + " once before you begin, in a few words: it names old tasks that may be done."
 
 // leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
 // such a wish, built the thing the other way, and asked only afterwards

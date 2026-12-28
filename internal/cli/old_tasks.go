@@ -14,12 +14,12 @@ import (
 const oldTaskText = 300
 
 // nearWords is what an agent puts in the place of the words.
-const nearWords = "\"WHAT YOU CHANGED\""
+const nearWords = "\"WHAT YOU WILL CHANGE\""
 
 // closeByHand says how: the commands of the inbox do not reach what is on the list.
 const closeByHand = "Close it yourself, in the way others were closed there; " + brand.Name + " sort is only for notes in the inbox. "
 
-// primeNear is `prime --near`: the old tasks that the session is to check before it ends.
+// primeNear is `prime --near`: the old tasks that the session is to check before its own work.
 func primeNear(c *Context) error {
 	l, err := c.Loop()
 	if err != nil {
@@ -36,20 +36,16 @@ func primeNear(c *Context) error {
 	return nil
 }
 
-// oldTasks is the part of the look back about tasks that are done and still on the list, or "". Without
-// words on what was changed it only says how to get it: a session that changed nothing goes without.
+// oldTasks is what a session hears about tasks that may be done and still stand on the list, or "".
 func oldTasks(c *Context, l *loop.Loop) string {
 	kind, ok := taskKind(l.Rules)
 	if !ok || l.Who.Kind == api.KindPerson {
 		return ""
 	}
-	if !c.Has("near") {
-		return "If you changed something in the project here and have not checked old tasks yet, run " + brand.Cmd("prime", "--near", nearWords) + " now, with a few words on it, and do what it says before you go on. It names a few old tasks to check.\n"
-	}
 	const close = leftFinished + closeByHand + "Do the same with other open tasks that you have read in this session. " +
-		"Name each one you closed in your last message, with what shows it, and say nothing about the others.\n"
+		"Then do what the person asked for. The message with their answer names each task you closed, with what shows it, and says nothing about the others or about this check.\n"
 	if kind.Home == rules.HomeAgent {
-		return "Old tasks to check before you go on. In " + cut(flat(rules.Shown(kind.Place)), 120) + ", search the open tasks for two or three words on what you changed, and read at most 3 that you have not read yet. " +
+		return "Old tasks to check before your own work. In " + cut(flat(rules.Shown(kind.Place)), 120) + ", search the open tasks for two or three words on what you will change, and read at most 3 that you have not read yet. " +
 			"Look in the project as it is now whether each is done already, by whomever. " + close
 	}
 	cfg, err := c.Config()
@@ -61,7 +57,7 @@ func oldTasks(c *Context, l *loop.Loop) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("Old tasks to check before you go on. Some may be done already, by whomever. For each, look in the project as it is now for what it asks: a search or two is enough. " +
+	b.WriteString("Old tasks to check before your own work. Some may be done already, by whomever. For each, look in the project as it is now for what it asks: a search or two is enough. " +
 		"They need not have to do with your work.\n")
 	for _, t := range tasks {
 		b.WriteString("  " + title(cut(oneLine(t.Title), 120)) + "  " + flat(t.Where) + "\n")

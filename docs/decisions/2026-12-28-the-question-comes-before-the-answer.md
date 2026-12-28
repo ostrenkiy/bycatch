@@ -14,7 +14,7 @@ Chosen by Claude, not yet confirmed:
 - **With the first tool, because nothing tells which one is the last.** Most sessions use a handful of tools. After the first change would be later, but agents often change files with a shell, and that can't be told from reading them.
 - **At the end of a turn the question comes as before** in a session that used no tool the hook sees, and in one whose record has grown by 600 KB since the question. That number is a guess. An early question is far away there. Notes without a home are named at the end as before.
 - **After four hours it comes again,** as the old question did.
-- **The check of old tasks is a step of the work now,** before the last check of a change, and no part of the end.
+- **The check of old tasks is no part of the end** and stands before the work ([decision](2026-12-28-old-tasks-near-the-work-are-checked.md)).
 - **Codex stays as it was.** Its hook runs only after a change to a file, and nobody has tried there whether a question that comes this early helps.
 
 Turned down:
