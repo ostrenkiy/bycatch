@@ -102,6 +102,10 @@ type State struct {
 	// Groom is set when a grooming is worth offering (tally.go).
 	Groom *GroomDue `json:"groom,omitempty"`
 
+	// Decisions is where the decisions of the project are kept, if there is something to read
+	// (decisions.go). Only the brief sets it.
+	Decisions string `json:"decisions,omitempty"`
+
 	// ByAgent are the places where the agent makes the entries itself, for what Unsorted has
 	// items of. Whoever lists the buffer hears of them before the first entry is made.
 	ByAgent []Reach `json:"by_agent,omitempty"`
@@ -243,6 +247,9 @@ type Result struct {
 	// Later that they said yes and an agent is still to put it into its home (yes.go).
 	Proposed bool `json:"proposed,omitempty"`
 	Later    bool `json:"later,omitempty"`
+
+	// Quiet is the day until which nobody reminds the person of the item, after their "later" (faults.go).
+	Quiet string `json:"quiet_until,omitempty"`
 
 	// Joined is the older item that is the same, as it is now (same.go).
 	Joined *buffer.Item `json:"joined,omitempty"`
@@ -529,7 +536,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 
 // item is a buffer item as a home takes it.
 func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
-	why := withoutAdvice(it.Why)
+	why := WithoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)

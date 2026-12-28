@@ -11,7 +11,7 @@ import (
 )
 
 // A person says yes or no to what was prepared (package loop, yes.go). The word can be for many
-// items at once, so this is the one way of `sort` that takes several.
+// items at once.
 
 // sortAll stands for every item that waits for a yes.
 const sortAll = "all"
@@ -52,13 +52,18 @@ func sortIDs(c *Context, l *loop.Loop, words []string) ([]int64, error) {
 	return ids, nil
 }
 
+// An agent that had found a finished task in a file tried to close the file here, and then read two help
+// texts to find out how (issue 409).
 func sortNoID(word string) *api.Error {
+	if strings.ContainsAny(word, `/\`) {
+		return usagef("%s is not the id of a leftover, and only leftovers in the inbox are sorted here", quote(word)).
+			Hint("to close a task that is a file or a line, change it yourself, as this project closes others: a folder for closed ones, a mark, or taking it out")
+	}
 	return usagef("%s is not the id of a leftover", quote(word)).
 		Hint("the ids of leftovers look like B-12; %s lists them", brand.Cmd("sort"))
 }
 
-// sortSay passes a yes or a no on for each item. One that fails does not keep the others from
-// going: each says what came of it, and the command fails with the class of the first failure.
+// sortSay passes a yes or a no on for each item.
 func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) error {
 	ids, err := sortIDs(c, l, words)
 	if err != nil {
@@ -91,6 +96,12 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 		c.printResult(l, res, sortResultText(res, false, false, false))
 		return nil
 	}
+	return sortEach(c, l, ids, one, func(res loop.Result) string { return sortResultText(res, false, false, false) })
+}
+
+// sortEach does the same with several items. One that fails does not keep the others from going:
+// each says what came of it, and the command fails with the class of the first failure.
+func sortEach(c *Context, l *loop.Loop, ids []int64, one func(int64) (loop.Result, error), text func(loop.Result) string) error {
 	var out []sortWord
 	code := api.ExitOK
 	for _, id := range ids {
@@ -112,7 +123,7 @@ func sortSay(c *Context, l *loop.Loop, words []string, yes bool, by string) erro
 	} else {
 		for _, w := range out {
 			if w.Error == nil {
-				c.printResult(l, *w.Result, sortResultText(*w.Result, false, false, false))
+				c.printResult(l, *w.Result, text(*w.Result))
 				continue
 			}
 			c.Printf("! %s: %s\n", w.ID, readPlain(w.Error.Message))

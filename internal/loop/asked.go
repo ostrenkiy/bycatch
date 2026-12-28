@@ -69,6 +69,28 @@ func (a Asked) All(session string) []int64 {
 	return out
 }
 
+// since returns each word that stands behind the number in a line that is not older than that: the
+// sessions, or what else was noted there. It is nil when the list cannot be read.
+func (a Asked) since(then time.Time) map[string]bool {
+	text, err := os.ReadFile(a.File)
+	if err != nil && (a.File == "" || !os.IsNotExist(err)) {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(string(text), "\n") {
+		words := strings.Fields(line)
+		if len(words) < 3 {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, words[0]); err == nil && at.After(then) {
+			for _, w := range words[2:] {
+				out[w] = true
+			}
+		}
+	}
+	return out
+}
+
 // Add notes that a session is asked now, and reports whether it could: without that the session
 // would be asked again and again, so it is not asked at all.
 func (a Asked) Add(session string, record int64, now time.Time) bool {
@@ -104,29 +126,32 @@ func (a Asked) trim(now time.Time) {
 	os.WriteFile(a.File, []byte(keep.String()), 0o600)
 }
 
-// The two words an agent's advice on an item begins its reason with.
+// The words an agent's advice on an item begins its reason with.
 const (
 	AdviceKeep = "keep"
 	AdviceDrop = "leave out"
+
+	// AdviceFault is "keep" for a fault that hits somebody. The person is reminded of it (faults.go).
+	AdviceFault = "fault"
 )
 
 // Advice is what the agent that prepared an item recommends, read from the start of its reason:
-// "Keep: …" or "Leave out: …". It is empty where the reason begins in another way.
+// "Keep: …", "Leave out: …" or "Fault: …". It is empty where the reason begins in another way.
 func Advice(why string) string {
 	first, _, found := strings.Cut(why, ":")
 	if !found {
 		return ""
 	}
 	switch word := strings.ToLower(strings.Join(strings.Fields(first), " ")); word {
-	case AdviceKeep, AdviceDrop:
+	case AdviceKeep, AdviceDrop, AdviceFault:
 		return word
 	}
 	return ""
 }
 
-// withoutAdvice is the reason as it goes home. The advice is for the person who says yes or no, and
+// WithoutAdvice is the reason as it goes home. The advice is for the person who says yes or no, and
 // says nothing to somebody who reads the entry later.
-func withoutAdvice(why string) string {
+func WithoutAdvice(why string) string {
 	if Advice(why) == "" {
 		return why
 	}
