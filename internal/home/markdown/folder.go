@@ -43,6 +43,9 @@ func titleLine(it home.Item) string { return "# " + oneLine(it.Title) }
 func fileOf(it home.Item) string {
 	var b strings.Builder
 	b.WriteString(titleLine(it) + "\n\n" + it.Day() + " · Owner: " + oneLine(it.Owner) + "\n\n")
+	if it.Kind == "idea" {
+		b.WriteString(ideaLine + "\n\n")
+	}
 	for _, l := range strings.Split(strings.TrimSpace(strings.ReplaceAll(it.Why, "\r\n", "\n")), "\n") {
 		b.WriteString(strings.TrimRight(l, " \t\r") + "\n")
 	}

@@ -159,8 +159,8 @@ func toldFault(r *rules.Rules) string {
 		if !k.NeedsDoneWhen() || k.AskFirst || k.Home == rules.HomeUndecided || k.Home == rules.HomeBuffer {
 			continue
 		}
-		return "Only a fault that clearly hits somebody who uses the project goes onto the task list without a yes, unless it is there or 6 finds of agents are open: " +
-			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". Say in your reply who is hit and that it is on the list. If you doubt it, it waits.\n"
+		return "Two things go onto the task list without a yes, unless they are there. What the person asked for, for some day too: asking was the yes. And a fault that clearly hits somebody who uses the project, unless 6 finds of agents are open. For both: " +
+			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". Say in your reply that it is on the list, and of a fault who is hit. If you doubt a fault, it waits.\n"
 	}
 	return ""
 }

@@ -34,17 +34,14 @@ var Adapter = &home.Adapter{
 	Takes:   takes,
 	Form:    "FOLDER/, FILE.md",
 	Example: "a folder or a file such as docs/notes/ or docs/notes.md",
-	// Two kinds do not share a file or a folder that an answer names: ideas get one beside it,
-	// where no task is mistaken for one.
+	// Ideas stand on the list of the tasks, and say what they are. In a folder beside it, a wish that an agent
+	// took for an idea was seen by nobody (docs/decisions/2026-12-28-a-wish-goes-onto-the-one-list.md).
+	// A fact goes to the doc it belongs in, and not to the decisions.
 	Beside: func(first, kind string) string {
 		if kind != "idea" {
 			return ""
 		}
-		file, _, _ := strings.Cut(first, "#")
-		if folder, ok := strings.CutSuffix(file, "/"); ok {
-			return folder[:strings.LastIndex(folder, "/")+1] + "ideas/"
-		}
-		return file[:strings.LastIndex(file, "/")+1] + "ideas.md"
+		return first
 	},
 	Goes: func(set home.Settings) string {
 		if set[setPath] == "" {

@@ -152,6 +152,9 @@ func split(content string) text {
 // firstLine is what an entry opens with, and what it is found by later (Trace).
 func firstLine(it home.Item) string { return "**" + it.Day() + " · " + oneLine(it.Title) + "**" }
 
+// ideaLine tells an idea from the tasks it stands among.
+const ideaLine = "An idea: ask before you build it."
+
 // entry is an item as the lines of one list item.
 func entry(it home.Item) []string {
 	lines := []string{"- " + firstLine(it)}
@@ -169,6 +172,9 @@ func entry(it home.Item) []string {
 		body("Done when: " + done)
 	}
 	body("Owner: " + oneLine(it.Owner))
+	if it.Kind == "idea" {
+		body(ideaLine)
+	}
 	if it.PartOf != "" {
 		body("Part of " + oneLine(it.PartOf))
 	}

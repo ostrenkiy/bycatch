@@ -280,7 +280,7 @@ func runSort(c *Context) error {
 		return l.SetKind(ctx, id, c.Str("kind"))
 	}
 	text := func(res loop.Result) string {
-		return sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")) + sortDoneText(l, res) + sortChangeText(c, l, res)
+		return sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")) + sortDoneText(l, res) + sortIdeaText(l, res) + sortChangeText(c, l, res)
 	}
 	one := func(id int64) (loop.Result, error) {
 		res, err := act(id)
@@ -402,6 +402,21 @@ func sortDoneText(l *loop.Loop, res loop.Result) string {
 		return ""
 	}
 	return "  if its work is not finished, only noted, take that back: " + brand.Cmd("sort", res.Item.Ref, "--undo") + "\n"
+}
+
+// sortIdeaText is for a project that keeps ideas in a place of their own. An agent that takes a person's wish for
+// an idea puts it there, where nobody looks for work
+// (docs/decisions/2026-12-28-a-wish-goes-onto-the-one-list.md).
+func sortIdeaText(l *loop.Loop, res loop.Result) string {
+	if res.Item.Kind != "idea" || res.Already || l.Who.Kind == api.KindPerson || res.Handoff == nil && res.Item.Outcome != buffer.Sent {
+		return ""
+	}
+	idea, _ := l.Rules.Kind("idea")
+	task, ok := taskKind(l.Rules)
+	if !ok || idea.Home == task.Home && idea.Spot() == task.Spot() {
+		return ""
+	}
+	return "  did the person ask for it? Then it is a task and belongs in " + overviewPlace(task) + ", beside the others: put it there and leave nothing of it here\n"
 }
 
 // sortCheckText names what an entry has to say that the agent heard only after making it.

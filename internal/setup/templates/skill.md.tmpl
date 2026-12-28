@@ -69,8 +69,8 @@ message to a person, name it by number and title: nobody knows the numbers by he
 The kind decides the home, by {{if .Computer}}the project's rules or the user's own{{else}}`{{.RulesFile}}`{{end}}, so choose by what the item is for:
 {{- if eq .Details "entry"}}
 {{end}}
-- task: work someone should do, with `{{.Name}} sort ID --send --done-when TEXT`.
-- decision: a choice that was made, with its reason. idea: nobody committed to it yet.
+- task: work to do, a person's wish too: `{{.Name}} sort ID --send --done-when TEXT`.
+- idea: only what no person asked for. decision: a choice made, with its reason.
 - fact: what the code does not say. In files, `{{.Name}} sort ID --send --to DOC` names it.
 {{if .Ask}}- question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out: `{{.Name}} sort ID --answer TEXT --owner NAME`.
