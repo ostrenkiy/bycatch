@@ -17,6 +17,6 @@ The rest was chosen by Claude and is easy to change:
 - **Each task counts as done only [part by part](2026-12-28-a-task-is-done-when-each-part-is.md).** Before, that was asked only of the eight.
 - **The note itself says what a yes means:** look at each task once more, write into it what shows that it is over, and close it. The answer often comes in a later session, which never saw this text. A task that has changed since stays, if it is not clearly over. Sessions in between don't ask again.
 - **The person reads a few lines:** how many old tasks can go, one line for each reason with their numbers, and last a plain question: may I close them?
-- **The text stays below 28,000 characters,** because Claude Code cuts what a command prints at 30,000. Of a long list less of each task is shown, and only the names of other tasks and decisions that are closest.
+- **The list stays below 26,000 characters** and comes in parts, [until the agent says that it is through](2026-12-28-a-look-counts-when-it-is-done.md). Of a long list less of each task is shown, and only the names of other tasks and decisions that are closest.
 
 The price: a question, and a list that stays as it is until somebody answers. The first session that changes something takes some minutes longer, and says so. A finished task that this one look misses stays until an agent comes across it, or the person asks for a clean-up. Tasks in a tool that only the agent reaches are still looked up a few at a time.

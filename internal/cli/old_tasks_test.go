@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,14 +32,44 @@ func oldTaskCLI(t *testing.T, tasks int) *testCLI {
 
 // oldTaskFiles are the files of the tasks to check that a text names, in its order.
 func oldTaskFiles(text string) []string {
-	_, text, _ = strings.Cut(text, "To check, in todo/:\n")
-	text, _, _ = strings.Cut(text, "\nDecisions")
-	text, _, _ = strings.Cut(text, "\nOther open tasks")
 	var out []string
-	for _, m := range regexp.MustCompile(`(?m)^  \S.*  ([\w-]+\.md)$`).FindAllStringSubmatch(text, -1) {
-		out = append(out, m[1])
+	check := false
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, " ") {
+			check = line == "To check, in todo/:"
+		} else if m := regexp.MustCompile(`^  \S.*  ([\w-]+\.md)$`).FindStringSubmatch(line); check && m != nil {
+			out = append(out, m[1])
+		}
 	}
 	return out
+}
+
+// oldTaskAll reads the list of old tasks as a session does, part by part, and leaves it open.
+func oldTaskAll(t *testing.T, x *testCLI, session, near string) string {
+	t.Helper()
+	x.Env["BYCATCH_SESSION"] = session
+	all := sortOK(t, x, "prime", "--near", near)
+	m := regexp.MustCompile(`^Old tasks, part 1 of (\d+)\.`).FindStringSubmatch(all)
+	if m == nil {
+		return all
+	}
+	most, _ := strconv.Atoi(m[1])
+	for n := 2; n <= most; n++ {
+		part := sortOK(t, x, "prime", "--part", strconv.Itoa(n))
+		contains(t, "the part", part, fmt.Sprintf("Old tasks, part %d of %d.", n, most))
+		all += part
+	}
+	return all
+}
+
+// oldTaskLook goes through the list and says so, where there is one.
+func oldTaskLook(t *testing.T, x *testCLI, session, near string) string {
+	t.Helper()
+	all := oldTaskAll(t, x, session, near)
+	if len(oldTaskFiles(all)) > 0 {
+		contains(t, "the end", sortOK(t, x, "prime", "--looked"), "are looked through")
+	}
+	return all
 }
 
 // Issue 409: agents left finished tasks in the list, and told to look for some they did not. So the program
@@ -46,11 +77,8 @@ func oldTaskFiles(text string) []string {
 func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 	x := oldTaskCLI(t, 27)
 	writeIn(t, x, "todo/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
-	near := func(session string) []string {
-		x.Env["BYCATCH_SESSION"] = session
-		return oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))
-	}
-	first := sortOK(t, x, "prime", "--near", "a lamp with a switch")
+	near := func(session string) []string { return oldTaskFiles(oldTaskLook(t, x, session, "a lamp")) }
+	first := oldTaskLook(t, x, "first", "a lamp with a switch")
 	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksPut)
 	if strings.Contains(first, leftFinished) {
 		t.Error("the look closes nothing before the person says yes")
@@ -69,8 +97,7 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 		t.Errorf("nine new ones are not worth a look: %v", again)
 	}
 	new(9, 10)
-	x.Env["BYCATCH_SESSION"] = "third"
-	later := sortOK(t, x, "prime", "--near", "a lamp")
+	later := oldTaskLook(t, x, "third", "a lamp")
 	contains(t, "a later look", later, leftFinished, oldTaskParts, oldTasksTell)
 	if got := oldTaskFiles(later); len(got) != 10 || slices.Contains(got, "lamp.md") {
 		t.Errorf("want the ten new ones: %v", got)
@@ -90,14 +117,13 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 func TestOldTasksAreLookedThroughOnceForAllMachines(t *testing.T) {
 	x := oldTaskCLI(t, 100)
 	sortOK(t, x, "add", "A note", "--why", "x")
-	if n := len(oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))); n != 100 {
+	if n := len(oldTaskFiles(oldTaskLook(t, x, "first", "walls"))); n != 100 {
 		t.Errorf("want 100, got %d", n)
 	}
 	if err := os.Remove(filepath.Join(filepath.Dir(sortBufferFile(x)), "old-tasks.log")); err != nil {
 		t.Fatal(err)
 	}
-	x.Env["BYCATCH_SESSION"] = "second"
-	if got := oldTaskFiles(sortOK(t, x, "prime", "--near", "walls")); len(got) != 0 {
+	if got := oldTaskFiles(oldTaskLook(t, x, "second", "walls")); len(got) != 0 {
 		t.Errorf("they were looked at elsewhere: %v", got)
 	}
 }
@@ -113,13 +139,12 @@ func TestOldTasksOfALongList(t *testing.T) {
 	}
 	var seen []string
 	for i, want := range []int{100, 100, 50, 0} {
-		x.Env["BYCATCH_SESSION"] = fmt.Sprint("s", i)
-		out := sortOK(t, x, "prime", "--near", "walls")
+		out := oldTaskLook(t, x, fmt.Sprint("s", i), "walls")
 		got := oldTaskFiles(out)
 		if want > 0 && !strings.Contains(out, oldTasksPut) {
 			t.Errorf("look %d is still of the first round, and asks", i)
 		}
-		if n := utf8.RuneCountInString(out); len(got) != want || n > oldTaskChars {
+		if n := utf8.RuneCountInString(out); len(got) != want || n > 32_000 {
 			t.Errorf("look %d: want %d tasks, got %d in %d characters", i, want, len(got), n)
 		}
 		seen = append(seen, got...)
@@ -135,7 +160,7 @@ func TestOldTasksLeaveOutNewOnes(t *testing.T) {
 	x := oldTaskCLI(t, 0)
 	writeIn(t, x, "todo/new.md", "# New\n\n"+x.Now.Format("2006-01-02")+" · Owner: ana\n\nText.\n")
 	writeIn(t, x, "todo/old.md", "# Old\n\n2001-01-01 · Owner: ana\n\nText.\n")
-	if got := oldTaskFiles(sortOK(t, x, "prime", "--near", "new")); !slices.Equal(got, []string{"old.md"}) {
+	if got := oldTaskFiles(oldTaskAll(t, x, "first", "new")); !slices.Equal(got, []string{"old.md"}) {
 		t.Errorf("got %v", got)
 	}
 }
@@ -151,7 +176,7 @@ func TestOldTasksComeBeforeTheWork(t *testing.T) {
 	if strings.Contains(out, "ld task") || strings.Contains(out, "--near") {
 		t.Errorf("the look back speaks of old tasks:\n%s", out)
 	}
-	sortFails(t, x, 2, "give it alone", "prime", "--mine", "--told", "--near", "walls")
+	sortFails(t, x, 2, "give one alone", "prime", "--mine", "--told", "--near", "walls")
 	contains(t, "the check", sortOK(t, x, "prime", "--near", "walls"), "before your own work", "Then do what the person asked for")
 	// Without a place for tasks there is no list to check.
 	writeIn(t, x, brand.RulesFile(), "ask_told = true\n[kinds.task]\nhome = \"undecided\"\nneeds = [\"done-when\"]\n")
@@ -180,7 +205,7 @@ func TestOldTasksThatLookOverComeFirst(t *testing.T) {
 	writeIn(t, x, "todo/fax.md", "# Orders by fax\n\nPrint a sheet for the fax machine.\n")
 	writeIn(t, x, "todo/closed/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
 	writeIn(t, x, "todo/dark.md", "# A lamp for the dark hall\n\nI looked for the switch again.\n")
-	out := sortOK(t, x, "prime", "--near", "wall 03")
+	out := oldTaskAll(t, x, "first", "wall 03")
 	if got := oldTaskFiles(out); len(got) != 22 || got[0] != "03.md" || slices.Index(got, "fax.md") > 3 || slices.Index(got, "dark.md") > 3 {
 		t.Errorf("want the nearest first, and then what looks over:\n%s", out)
 	}
@@ -194,26 +219,141 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
 	writeIn(t, x, "docs/choices/paper.md", "# No letters on paper\n\nStamps cost too much.\n")
 	writeIn(t, x, "todo/new.md", "# Too new to check\n\n"+x.Now.Format("2006-01-02")+" · Owner: ana\n\nText.\n")
-	out := sortOK(t, x, "prime", "--near", "wall 03")
+	out := oldTaskAll(t, x, "first", "wall 03")
 	contains(t, "the check", out, "Decisions, in docs/choices/:\n  No letters on paper  paper.md\n", "Other open tasks, in todo/:\n  Too new to check  new.md\n", "wants the same")
 	// A long list is cut to the names closest to the tasks above, and says so.
 	x = oldTaskCLI(t, 250)
-	out = sortOK(t, x, "prime", "--near", "wall 03")
-	contains(t, "a long list", out, "Other open tasks, those closest to the ones above, in todo/:\n")
-	_, names, _ := strings.Cut(out, "Other open tasks")
-	if n := strings.Count(names, ".md\n"); n != 100 {
-		t.Errorf("want 100 names, got %d", n)
+	out = oldTaskAll(t, x, "first", "wall 03")
+	contains(t, "a long list", out, "Other open tasks, those closest to the ones to check, in todo/:\n")
+	if n := strings.Count(out, ".md\n") - 100; n != 100 {
+		t.Errorf("want 100 names beside the 100 to check, got %d", n)
 	}
 }
 
 // Issue 433: a wish that held for several places was closed when one of them was done.
 func TestOldTasksAreClosedPartByPart(t *testing.T) {
 	x := oldTaskCLI(t, 12)
-	out := sortOK(t, x, "prime", "--near", "wall 03")
+	out := oldTaskAll(t, x, "first", "wall 03")
 	contains(t, "the check", out, "does all of it already", oldTaskShown)
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
 	x.Env["BYCATCH_SESSION"] = "second"
 	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), oldTaskParts)
+}
+
+// An agent read the list in one command with several long files. Claude Code cut what they printed, the list was
+// gone, and the next call said that there is none. So a look counts when the agent says that it is through.
+func TestOldTasksComeAgainUntilTheyAreLookedThrough(t *testing.T) {
+	x := oldTaskCLI(t, 60)
+	for i := range 60 {
+		writeIn(t, x, fmt.Sprintf("todo/%02d.md", i), fmt.Sprintf("# Paint wall %02d\n\n%s\n", i, strings.Repeat("The colour comes off. ", 12)))
+	}
+	first := sortOK(t, x, "prime", "--near", "walls")
+	contains(t, "the look back", sortOK(t, x, "prime", "--mine", "--told"), oldTasksLeft)
+	contains(t, "the first part", first, "part 1 of", "each with a command of its own: "+brand.Cmd("prime", "--part", "2"))
+	if again := sortOK(t, x, "prime", "--near", "walls"); again != first {
+		t.Errorf("the same session asks again and gets another list:\n%s", again)
+	}
+	if again := sortOK(t, x, "prime", "--part", "1"); again != first {
+		t.Errorf("a part can be read again:\n%s", again)
+	}
+	sortFails(t, x, 2, "part 2 of the list of old tasks was not read yet", "prime", "--looked")
+	sortFails(t, x, 2, "the list of old tasks has", "prime", "--part", "9")
+	// The list stays what it is while the session closes tasks of it.
+	if err := os.Remove(filepath.Join(x.Dir, "todo/00.md")); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(oldTaskFiles(oldTaskAll(t, x, "first", "walls"))); n != 60 {
+		t.Errorf("want the same 60 in the same session, got %d", n)
+	}
+	// The session ends here without a word. The next one gets the list, as it is by then.
+	x.Now = x.Now.Add(24 * time.Hour)
+	if n := len(oldTaskFiles(oldTaskLook(t, x, "second", "walls"))); n != 59 {
+		t.Errorf("want 59 in the next session, got %d", n)
+	}
+	for _, s := range []string{"second", "third"} {
+		if got := oldTaskFiles(oldTaskAll(t, x, s, "walls")); len(got) != 0 {
+			t.Errorf("%s: it was looked through: %v", s, got)
+		}
+	}
+	contains(t, "nothing open", sortOK(t, x, "prime", "--looked"), "no list of old tasks is open in this session")
+}
+
+// Two sessions at the same time don't look through the same list, and don't ask the person twice.
+func TestOldTasksGoToOneSessionAtATime(t *testing.T) {
+	x := oldTaskCLI(t, 5)
+	oldTaskAll(t, x, "first", "walls")
+	contains(t, "the other", oldTaskAll(t, x, "second", "walls"), "another session is looking through the old tasks now")
+	contains(t, "the other", sortOK(t, x, "prime", "--looked"), "no list of old tasks is open in this session")
+	x.Now = x.Now.Add(3 * time.Hour)
+	if n := len(oldTaskFiles(oldTaskAll(t, x, "second", "walls"))); n != 5 {
+		t.Errorf("the first one never came back, and the second gets %d", n)
+	}
+	x.Env["BYCATCH_SESSION"] = "first"
+	contains(t, "the one that comes back", sortOK(t, x, "prime", "--looked"), "no list of old tasks is open in this session")
+	if n := len(oldTaskFiles(oldTaskLook(t, x, "second", "walls"))); n != 5 {
+		t.Errorf("the second still has its list, got %d", n)
+	}
+	if got := oldTaskFiles(oldTaskAll(t, x, "first", "walls")); len(got) != 0 {
+		t.Errorf("it is done: %v", got)
+	}
+}
+
+// The other session can be on another machine that shares the inbox.
+func TestOldTasksGoToOneMachineAtATime(t *testing.T) {
+	x := oldTaskCLI(t, 5)
+	sortOK(t, x, "add", "A note", "--why", "x")
+	oldTaskAll(t, x, "first", "walls")
+	for _, f := range []string{"old-tasks.log", "old-tasks-open.json"} {
+		if err := os.Remove(filepath.Join(filepath.Dir(sortBufferFile(x)), f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contains(t, "the other machine", oldTaskAll(t, x, "second", "walls"), "another session is looking through the old tasks now")
+}
+
+// An agent that never says that it is through does not make every later session read the list.
+func TestOldTasksComeLessOftenAfterThreeTries(t *testing.T) {
+	x := oldTaskCLI(t, 5)
+	want := []int{5, 5, 5, 0, 0, 0, 0, 0, 0, 5, 0}
+	for day, n := range want {
+		if got := oldTaskFiles(oldTaskAll(t, x, fmt.Sprint("day", day), "walls")); len(got) != n {
+			t.Errorf("day %d: want %d, got %d", day, n, len(got))
+		}
+		x.Now = x.Now.Add(24 * time.Hour)
+	}
+}
+
+// Each part stays below what a harness shows, in every script, and no task is lost between two of them.
+func TestOldTasksComeInParts(t *testing.T) {
+	for _, word := range []string{"wall ", "стена ", "壁の色"} {
+		x := oldTaskCLI(t, 0)
+		for i := range 100 {
+			writeIn(t, x, fmt.Sprintf("todo/%03d.md", i), fmt.Sprintf("# %03d %s\n\n%s\n", i, strings.Repeat(word, 12), strings.Repeat(word, 60)))
+		}
+		all := sortOK(t, x, "prime", "--near", "walls")
+		m := regexp.MustCompile(`part 1 of (\d+)`).FindStringSubmatch(all)
+		if m == nil {
+			t.Fatalf("%s: no parts:\n%s", word, all)
+		}
+		most, _ := strconv.Atoi(m[1])
+		for n := 1; n <= most; n++ {
+			part := sortOK(t, x, "prime", "--part", strconv.Itoa(n))
+			if c := utf8.RuneCountInString(part); c > oldPartChars+400 || len(part) > oldPartBytes+800 {
+				t.Errorf("%s: part %d has %d characters and %d bytes", word, n, c, len(part))
+			}
+			if n > 1 {
+				all += part
+			}
+		}
+		seen := oldTaskFiles(all)
+		slices.Sort(seen)
+		if len(seen) != 100 || len(slices.Compact(seen)) != 100 {
+			t.Errorf("%s: want each of the 100 once, got %d", word, len(seen))
+		}
+		if n := strings.Count(all, "prime --looked"); n != 1 {
+			t.Errorf("%s: what closes the look stands there %d times", word, n)
+		}
+	}
 }
 
 func TestShortFile(t *testing.T) {

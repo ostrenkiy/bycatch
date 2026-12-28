@@ -36,7 +36,16 @@ const (
 	oldTasksRest  = 180 * 24 * time.Hour
 	oldTasksNew   = 14 // days in which a task with a date is too new to be finished by the way
 
-	oldTasksRecord = "the old tasks" // stands among the closed sessions, as in asleep.go: a session id has no space in it
+	// A look counts when the agent says that it went through the list. Until then the list comes again: what a
+	// command prints can be cut, and a session can end in the middle
+	// (docs/decisions/2026-12-28-a-look-counts-when-it-is-done.md).
+	oldTasksBusy  = 2 * time.Hour // a look that another session has begun is left to it
+	oldTasksTries = 3             // sessions that got the list and never said so, before it comes less often
+	oldTasksPause = 7 * 24 * time.Hour
+
+	// They stand among the closed sessions, as in asleep.go: a session id has no space in it.
+	oldTasksRecord = "the old tasks"
+	oldTasksBegun  = "the old tasks begun"
 )
 
 // OldTask is one to check. Where is its file, with the line in a file that holds several. Like is the entry
@@ -54,11 +63,66 @@ type OldCheck struct {
 	Others, Ruling []home.Entry
 	All            bool
 	Ask            bool
+	Keys           []string // stand for the tasks in the record of the look
+	Busy           bool     // another session is looking through them now, so there are none here
+}
+
+// oldLook is a look that a session has begun or done.
+type oldLook struct {
+	at      time.Time
+	session string
+	keys    []string // none where it was only begun
+}
+
+// oldLooks are the looks of this machine and of all that share the inbox: those done, and those begun, the
+// oldest first. ok is false when they cannot be read.
+func (l *Loop) oldLooks(ctx context.Context, here Asked) (done, begun []oldLook, ok bool) {
+	ends, err := l.Buffer.Ends(ctx)
+	if err != nil {
+		return nil, nil, false
+	}
+	for _, e := range ends {
+		words := strings.Fields(e.Reason)
+		switch {
+		case len(words) == 0:
+		case e.Session == oldTasksRecord:
+			done = append(done, oldLook{e.At, words[0], words[1:]})
+		case e.Session == oldTasksBegun:
+			begun = append(begun, oldLook{at: e.At, session: words[0]})
+		}
+	}
+	lines, ok := here.lines()
+	for _, line := range lines {
+		if line.words[0] == oldBegunWord {
+			begun = append(begun, oldLook{at: line.at, session: line.words[1]})
+		} else {
+			done = append(done, oldLook{line.at, line.words[0], line.words[1:]})
+		}
+	}
+	return done, begun, ok
+}
+
+// oldBegunWord stands before the session in a line of this machine about a look that was only begun.
+const oldBegunWord = "begun:"
+
+// OldTasksDone records that the session went through the tasks of these keys.
+func (l *Loop) OldTasksDone(ctx context.Context, keys []string, here Asked) bool {
+	here.Keep = oldTasksRest
+	own := strings.Join(append([]string{l.oldSession()}, keys...), " ")
+	if !here.Add(own, int64(len(keys)), l.Now) {
+		return false
+	}
+	_, err := l.Buffer.EndSession(ctx, buffer.End{Session: oldTasksRecord, Actor: l.Who.Actor, Reason: own, At: l.Now})
+	return err == nil
+}
+
+func (l *Loop) oldSession() string {
+	return cmp.Or(strings.Join(strings.Fields(l.Who.Session), ""), "-")
 }
 
 // OldTasks returns the tasks in files that the session of this loop is to check, the one nearest to the
-// words first, and records them. A session gets them once, and later ones only what is new. It returns none
-// where the tasks stand in a tool that only the agent reaches.
+// words first. Once a session has gone through them (OldTasksDone), they come no more, and later sessions get only
+// what is new. It returns none where the tasks stand in a tool that only the agent reaches.
 //
 // The record stands with the inbox, for a session in the cloud, which is a new machine each time, and
 // for others who share it. An inbox that nobody has put a note into keeps none, so it stands on this
@@ -68,30 +132,47 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	if l.Homes == nil {
 		return OldCheck{}
 	}
-	ends, err := l.Buffer.Ends(ctx)
-	if err != nil {
+	done, begun, ok := l.oldLooks(ctx, here)
+	if !ok {
 		return OldCheck{}
 	}
-	session := strings.Join(strings.Fields(l.Who.Session), "")
-	had := here.since(l.Now.Add(-oldTasksRest))
-	if had == nil || session != "" && had[session] {
-		return OldCheck{}
-	}
-	looks := here.numbers() // how many tasks each look had, of whatever age
-	for _, e := range ends {
-		words := strings.Fields(e.Reason)
-		if e.Session == oldTasksRecord && len(words) > 0 {
-			looks = append(looks, int64(len(words)-1))
-		}
-		if e.Session != oldTasksRecord || len(words) == 0 || l.Now.Sub(e.At) >= oldTasksRest {
-			continue
-		}
-		if session != "" && words[0] == session {
+	session := l.oldSession()
+	had := map[string]bool{}
+	var last time.Time // when a look was done last
+	// A long list takes several looks, and the first round is over with one that is not full.
+	out := OldCheck{Ask: true}
+	for _, d := range done {
+		if session != "-" && d.session == session {
 			return OldCheck{}
 		}
-		for _, w := range words[1:] {
-			had[w] = true
+		if d.at.After(last) {
+			last = d.at
 		}
+		if len(d.keys) < oldTasksMost {
+			out.Ask = false
+		}
+		if l.Now.Sub(d.at) < oldTasksRest {
+			for _, k := range d.keys {
+				had[k] = true
+			}
+		}
+	}
+	tries := map[string]bool{}
+	var latest time.Time
+	for _, b := range begun {
+		if b.session == session || b.at.Before(last) || slices.ContainsFunc(done, func(d oldLook) bool { return d.session == b.session }) {
+			continue
+		}
+		if l.Now.Sub(b.at) < oldTasksBusy {
+			return OldCheck{Busy: true}
+		}
+		tries[b.session] = true
+		if b.at.After(latest) {
+			latest = b.at
+		}
+	}
+	if len(tries) >= oldTasksTries && l.Now.Sub(latest) < oldTasksPause {
+		return OldCheck{}
 	}
 
 	first := len(had) == 0 // in half a year
@@ -159,18 +240,29 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	})
 	order = append(order, others...)
 	order = order[:min(len(order), oldTasksMost)]
-	// A long list takes several looks, and the first round is over with one that is not full.
-	out := OldCheck{Ask: !slices.ContainsFunc(looks, func(n int64) bool { return n < oldTasksMost })}
-	own := cmp.Or(session, "-")
 	for _, i := range order {
 		out.Tasks = append(out.Tasks, OldTask{Title: found[i].Title, Where: string(found[i].Pointer), Text: found[i].text, Like: like[i]})
-		own += " " + oldTaskKey(found[i].Title)
+		out.Keys = append(out.Keys, oldTaskKey(found[i].Title))
 	}
-	if !here.Add(own, int64(len(order)), l.Now) {
+	if !here.Add(oldBegunWord+" "+session, 0, l.Now) {
 		return OldCheck{}
 	}
-	if _, err := l.Buffer.EndSession(ctx, buffer.End{Session: oldTasksRecord, Actor: l.Who.Actor, Reason: own, At: l.Now}); err != nil {
+	if _, err := l.Buffer.EndSession(ctx, buffer.End{Session: oldTasksBegun, Actor: l.Who.Actor, Reason: session, At: l.Now}); err != nil {
 		return OldCheck{}
+	}
+	// Of two sessions that begin at the same moment, the one whose line stands first has the look.
+	if lines, ok := here.lines(); ok {
+		for _, line := range lines {
+			if line.words[0] != oldBegunWord || l.Now.Sub(line.at) >= oldTasksBusy {
+				continue
+			}
+			if line.words[1] == session {
+				break
+			}
+			if !slices.ContainsFunc(done, func(d oldLook) bool { return d.session == line.words[1] }) {
+				return OldCheck{Busy: true}
+			}
+		}
 	}
 	var rest []entry
 	for i, e := range found {

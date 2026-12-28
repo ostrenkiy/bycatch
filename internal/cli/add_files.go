@@ -95,8 +95,11 @@ func fileItem(cfg *project.Config, it buffer.Item) buffer.Item {
 }
 
 // saveFileList writes the list, whole or not at all, for its owner alone.
-func saveFileList(file string, list fileList) bool {
-	text, err := json.Marshal(list)
+func saveFileList(file string, list fileList) bool { return saveJSON(file, list) }
+
+// saveJSON writes a file of the program's own beside the store, whole or not at all.
+func saveJSON(file string, what any) bool {
+	text, err := json.Marshal(what)
 	if err != nil || os.MkdirAll(filepath.Dir(file), 0o700) != nil {
 		return false
 	}

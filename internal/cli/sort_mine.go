@@ -178,6 +178,9 @@ func primeMine(c *Context, told bool) error {
 		return c.PrintJSON(ask)
 	}
 	var parts []string
+	if cfg, err := c.Config(); err == nil && cfg.DataDir != "" && oldTasksOpened(l, cfg) != nil {
+		parts = append(parts, oldTasksLeft)
+	}
 	if !ask.Empty() {
 		parts = append(parts, mineText(l.Rules, ask))
 	}

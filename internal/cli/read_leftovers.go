@@ -133,7 +133,7 @@ var leftAlone = "Join no " + brand.Name + " command with another: the sandbox st
 
 // leftNear has a session check old tasks before its work, so that no command of its own stands between the
 // work and the answer.
-var leftNear = "If your task will change the project, run " + brand.Cmd("prime", "--near", nearWords) + " once before you begin, in a few words: it names old tasks that may be done."
+var leftNear = "If your task will change the project, run " + brand.Cmd("prime", "--near", nearWords) + " before you begin, as a command of its own: it names old tasks that may be done."
 
 // leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
 // such a wish, built the thing the other way, and asked only afterwards
