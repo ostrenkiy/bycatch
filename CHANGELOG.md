@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Your agent looks at what was decided.** Bycatch put your decisions into the place you chose, and the next session was never told to look there, so it could propose what you had
+turned down. Now each session hears at its start where decisions are kept and when to look, whether that is a folder, a file or a tool such as Notion. It hears nothing of it as long as a
+folder or file has no decision yet. What you say now always goes before an older decision: your agent corrects the old one,
+keeps its text below, and tells you.
+
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
 because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 

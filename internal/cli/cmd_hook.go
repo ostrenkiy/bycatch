@@ -316,6 +316,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			return left
 		}
 		state = loopInView(l, cfg, state)
+		state.Decisions = l.Decisions(ctx)
 		// The offer is made once and not again for weeks, so it is kept for a session that begins
 		// something: one that only goes on would spend it unseen.
 		if offerFits(in.Source) {
