@@ -9,8 +9,8 @@ Chosen by Claude, and easy to change:
 
 - **The first session that changes something looks through the whole list,** up to 100 tasks. A longer list takes several sessions, 100 in each.
 - **Then it is quiet for half a year.** Tasks that are new since then wait until there are ten of them.
-- **All of them may be closed as done, each [part by part](2026-12-28-a-task-is-done-when-each-part-is.md).** Before, that was asked only of the eight.
-- **The person reads a few lines:** how many old tasks were closed, one line for each reason with their numbers, and that they can say "bring back". What shows it stands in the closed task, and a commit of their own holds the closings.
+- **Nothing is closed before the person says yes.** The person may have Bycatch for a day, and many tasks can go at once. One note keeps the list until they answer. Each task counts as done only [part by part](2026-12-28-a-task-is-done-when-each-part-is.md).
+- **The person reads a few lines:** how many old tasks can go, one line for each reason with their numbers, and that one yes closes them. The agent looks at each once more then, and writes into it what shows that it is over.
 - **The text stays below 28,000 characters,** because Claude Code cuts what a command prints at 30,000. Of a long list less of each task is shown, and only the names of other tasks and decisions that are closest.
 
-The price: the first session that changes something takes some minutes longer, and says so. A finished task that this one look misses stays until an agent comes across it, or the person asks for a clean-up. Tasks in a tool that only the agent reaches are still looked up a few at a time.
+The price: a question, and a list that stays as it is until somebody answers. The first session that changes something takes some minutes longer, and says so. A finished task that this one look misses stays until an agent comes across it, or the person asks for a clean-up. Tasks in a tool that only the agent reaches are still looked up a few at a time.

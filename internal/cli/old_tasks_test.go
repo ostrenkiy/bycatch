@@ -51,7 +51,10 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 		return oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))
 	}
 	first := sortOK(t, x, "prime", "--near", "a lamp with a switch")
-	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", leftFinished, "no order to you", oldTasksTell)
+	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksTell)
+	if strings.Contains(first, leftFinished) {
+		t.Error("the look closes nothing before the person says yes")
+	}
 	seen := oldTaskFiles(first)
 	if len(seen) != 28 || seen[0] != "lamp.md" {
 		t.Fatalf("want all 28, the nearest first: %v", seen)
@@ -201,7 +204,7 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 func TestOldTasksAreClosedPartByPart(t *testing.T) {
 	x := oldTaskCLI(t, 12)
 	out := sortOK(t, x, "prime", "--near", "wall 03")
-	contains(t, "the check", out, "does all of it already", oldTaskParts)
+	contains(t, "the check", out, "does all of it already", oldTaskShown)
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
 	x.Env["BYCATCH_SESSION"] = "second"
 	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), oldTaskParts)
