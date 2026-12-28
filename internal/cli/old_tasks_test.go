@@ -154,3 +154,29 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 		t.Errorf("want 150 names, got %d", n)
 	}
 }
+
+// Issue 433: a wish that held for several places was closed when one of them was done.
+func TestOldTasksAreClosedPartByPart(t *testing.T) {
+	x := oldTaskCLI(t, 12)
+	out := sortOK(t, x, "prime", "--near", "wall 03")
+	contains(t, "the check", out, "does all of it already", oldTaskParts, "Whether it is done is looked at when its turn comes")
+	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
+	x.Env["BYCATCH_SESSION"] = "second"
+	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), oldTaskParts)
+}
+
+func TestShortFile(t *testing.T) {
+	for _, s := range [][3]string{
+		{"012-paint-the-wall.md", "Paint the wall", "012-….md"},
+		{"2026-02-08-paint-the.md", "Paint the wall, twice", "2026-02-08-….md"},
+		{"todo/7_Paint_the_wall.md", "Paint the wall", "todo/7_….md"},
+		{"012-colour.md", "Paint the wall", "012-colour.md"},         // says something else
+		{"paint-the-wall.md", "Paint the wall", "paint-the-wall.md"}, // nothing would tell it from the others
+		{"012.md", "Paint the wall", "012.md"},
+		{"TODO.md:14", "Paint the wall", "TODO.md:14"},
+	} {
+		if got := shortFile(s[0], s[1]); got != s[2] {
+			t.Errorf("%s: %s, want %s", s[0], got, s[2])
+		}
+	}
+}

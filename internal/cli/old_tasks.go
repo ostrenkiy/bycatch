@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"path"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
 	"github.com/ostrenkiy/bycatch/internal/brand"
@@ -46,7 +49,8 @@ func oldTasks(c *Context, l *loop.Loop) string {
 	if !ok || l.Who.Kind == api.KindPerson {
 		return ""
 	}
-	const close = leftFinished + closeByHand + "Do the same with any other open task whose name or text shows you that it can go. " +
+	const close = leftFinished + closeByHand + oldTaskParts +
+		"Close one that is not named to check only if you see that it is there twice or that a decision rules it out. Whether it is done is looked at when its turn comes. " +
 		"Then do what the person asked for. The message with their answer names each task you closed, with what shows it, and says nothing about the others or about this check.\n"
 	if kind.Home == rules.HomeAgent {
 		return "Old tasks to check before your own work. In " + cut(flat(rules.Shown(kind.Place)), 120) + ", search the open tasks for two or three words on what you will change, and read at most 3 that you have not read yet. " +
@@ -86,8 +90,15 @@ func oldTasks(c *Context, l *loop.Loop) string {
 const oldTasksAsk = "Old tasks to check before your own work. They need not have to do with it. A task can go if one of these is so:\n" +
 	"  a decision below rules it out, or what it is about is gone from the project\n" +
 	"  another open task wants the same, often in quite different words: keep the one that says more\n" +
-	"  the project does it already, by whomever\n" +
+	"  the project does all of it already, by whomever\n" +
 	"Go through them one by one and hold each against the names below. Open those where one of the three may be so, together with the decision or the other task, and look in the project with a search or two.\n"
+
+// oldTaskParts has an agent show each part of a task before it closes it as done. One found the place where a
+// wish was met, searched for others with the words of that place, and closed the task. Another place did
+// the same in words of its own (docs/decisions/2026-12-28-a-task-is-done-when-each-part-is.md).
+const oldTaskParts = "A task is often done in one place and open in another. So before you close one as done, write into it each thing that it asks for and each place in the project that this is about, with the file that shows it done. " +
+	"Find the places by what the project does there, not by a search for the words of the place you know: another can do the same in its own words. " +
+	"If one is not done, or you can't show it, the task stays open, with a line in it on what is missing. "
 
 // oldTaskNames are names one below the other, under the folder that they share.
 func oldTaskNames(head string, list []home.Entry) string {
@@ -106,14 +117,40 @@ func oldTaskNames(head string, list []home.Entry) string {
 	}
 	var b strings.Builder
 	b.WriteString(head)
+	if slices.ContainsFunc(list, func(e home.Entry) bool { return shortFile(string(e.Pointer), e.Title) != string(e.Pointer) }) {
+		b.WriteString(" (" + fileWords + " in a file name: the words of the title)")
+	}
 	if shared != "" {
 		b.WriteString(", in " + flat(shared))
 	}
 	b.WriteString(":\n")
 	for _, e := range list {
-		b.WriteString("  " + cut(flat(oneLine(e.Title)), oldTaskName) + "  " + flat(strings.TrimPrefix(string(e.Pointer), shared)) + "\n")
+		b.WriteString("  " + cut(flat(oneLine(e.Title)), oldTaskName) + "  " + flat(shortFile(strings.TrimPrefix(string(e.Pointer), shared), e.Title)) + "\n")
 	}
 	return b.String()
+}
+
+// fileWords stands in the name of a file for the words of its title.
+const fileWords = "…"
+
+// shortFile is the name of a file without the words that the title says already: "012-….md" for "Paint the
+// wall", which lies in 012-paint-the-wall.md. A list has up to 300 of them, and each is read again with every
+// step of the session. A name that says something else, or has no number or day in front, stays whole.
+func shortFile(name, title string) string {
+	folder, file := path.Split(name)
+	ext := path.Ext(file)
+	bare := strings.TrimSuffix(file, ext)
+	words := strings.TrimLeft(bare, "0123456789-_.")
+	front := strings.TrimSuffix(bare, words)
+	if front == "" || words == "" || !strings.HasPrefix(fileSlug(title), fileSlug(words)) {
+		return name
+	}
+	return folder + front + fileWords + ext
+}
+
+// fileSlug is a title as names of files write it.
+func fileSlug(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), "-")
 }
 
 // taskKind is the kind that tasks are, where somebody has chosen a place for it.

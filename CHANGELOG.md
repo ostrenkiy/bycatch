@@ -19,6 +19,7 @@ Now the section says that it does not apply there. Run `bycatch init` once more 
 
 **Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that will change something gets up to eight old tasks to check before it begins, and sees the names of all others and of your decisions beside them, so it notices a double or a task that you have ruled out. The next session gets others, so in time each task has its turn.
 It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
+A task that asks for several things is closed as finished only when each of them is shown to be done. If one is missing, it stays open and says which.
 
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
