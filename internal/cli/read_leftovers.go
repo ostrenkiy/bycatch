@@ -75,8 +75,8 @@ func leftTidy() string {
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
 const leftNotice = "Keep the project's task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
-	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
-	"Anything else you say once in your last message and note nowhere. " + leftAsk + "Leave out what is listed already. " + leftFinished + leftMemory
+	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "Repair a small fault in a file that you change anyway, unless the person limited the work. " +
+	"Say anything else once in your last message. " + leftAsk + "Leave out what is listed already. " + leftFinished + leftMemory
 
 // leftDecisions sends a session to what was decided before it does something else. The inbox put
 // decisions into their place and named it to nobody, so the next agent proposed what the person had
@@ -96,8 +96,8 @@ const leftReplaced = "If their own words replace one, correct it in the same tur
 
 // leftAsk keeps questions to those that the person alone can answer. What is easy to undo costs them less as
 // a line in the answer than as a question (docs/decisions/2026-12-28-nothing-in-doubt-waits.md).
-const leftAsk = "Ask only what blocks your work and only the person can answer: one question, with your suggestion. Otherwise choose what is easy to undo, and say so. " +
-	"Do ask before what can't be undone, costs money or reaches other people. "
+const leftAsk = "Ask only what blocks your work and only the person can answer, one question with your suggestion, and before what can't be undone, costs money or reaches others. " +
+	"Else choose, and say so. "
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
 const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
