@@ -89,6 +89,19 @@ func (l *Loop) Later(ctx context.Context, id int64) (Result, error) {
 	return Result{Item: it, Quiet: l.Day(l.Now.Add(faultLaterDays * faultDay))}, nil
 }
 
+// PutOff reports for which items the person's "later" still holds. Where that cannot be read, it holds
+// for none.
+func (l *Loop) PutOff(ctx context.Context) func(buffer.Item) bool {
+	ends, err := l.Buffer.Ends(ctx)
+	return func(it buffer.Item) bool {
+		return err == nil && slices.ContainsFunc(ends, func(e buffer.End) bool {
+			words := strings.Fields(e.Reason)
+			return e.Session == faultRecord && len(words) > 1 && words[0] == faultLater && slices.Contains(words[1:], it.Ref) &&
+				!e.At.Before(it.NotedAt) && l.daysSince(e.At) < faultLaterDays
+		})
+	}
+}
+
 func (l *Loop) faultRecord(ctx context.Context, what string) error {
 	_, err := l.Buffer.EndSession(ctx, buffer.End{Session: faultRecord, Actor: l.Who.Actor, Reason: what, At: l.Now})
 	return err
