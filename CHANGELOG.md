@@ -30,6 +30,9 @@ Ideas that nobody asked for stand on the same list and say so. If you keep ideas
 
 **A reminder says what it is about.** "Two notes wait for you" left you asking which ones. Now it names them. The question about old tasks is a few short lines, "clean up" is not offered in the same message, and after your yes you read one line.
 
+**A clean-up that you passed over is not offered again.** Every month a chat could tell you once more that your list was never tidied, also after you had tidied it. Now an offer that you don't take is over. It comes back only when 20 new entries
+have come in since. "Clean up" works at any time.
+
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
 What you put off with "later" is left out of it for 30 days.

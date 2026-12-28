@@ -1128,7 +1128,7 @@ short and its numbers are right.
   the agent to count the open tasks with its own tools, and to offer the clean-up from `offer_after` on. For the home of
   the tasks only, and not where `CLAUDE_CODE_REMOTE` is set.
 - It is offered once and then rests for 30 days, whatever the person says or does not say. `--later` and a clean-up start
-  the rest too. `session-start` and `bycatch prime` follow the same rule. The inbox remembers it, among the records
+  the rest too. After it a list is offered again only when `offer_after` new entries came in since the offer, unless a schedule that somebody set up stays away. `session-start` and `bycatch prime` follow the same rule. The inbox remembers it, among the records
   of closed sessions (`internal/loop/asleep.go`), so it holds for every computer and in the cloud. A session writes its
   offer down first and reads then, and only the one that wrote first makes it. An inbox without a note keeps no
   record: there `groom.log` has to do. A machine of the cloud offers nothing in that case, and nothing without a server.
@@ -1464,7 +1464,7 @@ The brief, `sort` (with `--json` as `asleep`), and the overview all go by this (
 - Nothing about an item changes when it falls asleep, and nothing is deleted. `sort --all` lists every item, and `sort ID` works on each.
 - A person's `sort all --yes` is for the prepared ones in view, because they were not shown the others.
 - A short list looks like a tidy inbox. So with as many asleep as `offer_after` under `[groom]` says (20), the brief has the agent tell the person that number and that they can
-  say "clean up": once, and then not for 30 days, as for every clean-up. The overview says it whenever a person
+  say "clean up": once, and then not for 30 days. The overview says it whenever a person
   asks what waits. A scheduled run prepares a clean-up for the same number.
 
 The chat app connection lists the newest first too, up to 40 of each sort. Why 20: `docs/decisions/2026-12-25-twenty-notes-are-in-view-and-the-rest-sleep.md`.
