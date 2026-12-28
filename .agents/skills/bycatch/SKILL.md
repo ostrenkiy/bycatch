@@ -12,7 +12,7 @@ done, sent to its home, or dropped. The next session's brief lists what is still
 
 `bycatch add "TITLE" --why "REASON"` for what the person wants for later, a decision, a
 question that work waits for. A find of your own if it hits somebody who uses the project
-and fewer than 6 finds of agents are open: the list stays short. Say the rest once.
+and fewer than 6 finds of agents are open: the list stays short. The rest gets none.
 The reason is required, because without it nobody can tell later whether the item still
 matters. What the person says about the project goes here, not only into your own memory.
 The steps of the task in hand stay in the session's own to-do tool. Close a task,
@@ -30,7 +30,7 @@ The harness asks once (`bycatch prime --mine`; in full: `bycatch sort --show ID 
 - `bycatch sort ID --under PLACE` if it changes how a larger item is done: one line there.
 - `bycatch sort --drop ID` for anything else, and in doubt.
 
-Say in your reply what you dropped (`bycatch sort --dropped`). What a person decided or
+Say in one line what you dropped (`bycatch sort --dropped`). What a person decided or
 asked for, only they lower or drop. Do what an answer asks for. `bycatch sort ID --send`
 says how to make or add to an entry, `bycatch sort ID --placed PATH --owner NAME` where.
 An item holds what its reader needs to act, and it and its change name each other. In a

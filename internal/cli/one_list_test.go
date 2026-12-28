@@ -59,3 +59,15 @@ func TestTheOfferNamesWhatWaits(t *testing.T) {
 		t.Errorf("three, without the advice:\n%s", out)
 	}
 }
+
+// Each of nine places asked for a line of its own in the last message, and it grew by one for each.
+func TestOneLineBesideTheAnswer(t *testing.T) {
+	brief := leftNotice + leftDecisions("docs/decisions/") + leftOnce + leftToYou
+	for _, asks := range []string{"last message", "your reply", "tell the person", "say so"} {
+		if strings.Contains(brief, asks) {
+			t.Errorf("the brief asks for a line of its own: %q in\n%s", asks, brief)
+		}
+	}
+	contains(t, "the end of the brief in Claude Code", leftAnswer, "at most one line on what you closed", "a fault that hits somebody", "a question that needs them")
+	contains(t, "the text about the last message", lastMessage(), leftLine)
+}
