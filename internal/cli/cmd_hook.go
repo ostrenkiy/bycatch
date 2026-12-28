@@ -327,6 +327,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 			left.remind = l.Remind(ctx, slices.Concat(state.Proposed, state.Waiting))
 		}
 		state = loopInView(l, cfg, state)
+		state.Decisions = l.Decisions(ctx)
 		// One thing at a time: the next session makes the offers.
 		if offerFits(in.Source) && len(left.remind) == 0 {
 			state.Groom = groomOffer(ctx, c, cfg, l, state.Asleep)

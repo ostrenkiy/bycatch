@@ -13,4 +13,4 @@ Now:
 - **It still asks about what can't be undone, costs money or reaches other people.** Such a question can come up again after "do as you think best". That is the price of the limit.
 - **"Do as you think best" is no yes to an item that is prepared for one.** Who says yes before something is filed stays as it was
   ([a person can be asked](2026-12-25-a-person-can-be-asked-before-something-is-filed.md)).
-- **The brief may take 3,280 characters instead of 2,780.** The two lines are there only where something waits.
+- **The brief may take 3,750 characters instead of 2,780.** The two lines are there only where something waits.
