@@ -17,8 +17,8 @@ so it notes what would be lost first and answers once. Where it did answer alrea
 **A colleague without Bycatch is left in peace.** In a repository that you set up with `bycatch init`, `AGENTS.md` told every agent to run `bycatch prime`, also on a computer where nobody has Bycatch. The agent tried it, and some told your colleague that the program is missing.
 Now the section says that it does not apply there. Run `bycatch init` once more in such a repository and commit the change. `bycatch check` names the ones with the old text.
 
-**Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that will change something gets up to eight old tasks to check before it begins, and sees the names of all others and of your decisions beside them, so it notices a double or a task that you have ruled out. The next session gets others, so in time each task has its turn.
-It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
+**Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now the first session that changes something looks through your old tasks once, beside your decisions, and closes those that the project shows to be finished, that are there twice, or that you decided against.
+That session takes some minutes longer. It tells you in a few lines how many it closed and why, and "bring back" with a number, or with "all", opens them again. Then it is quiet, until ten new tasks have grown old.
 A task that asks for several things is closed as finished only when each of them is shown to be done. If one is missing, it stays open and says which.
 
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.

@@ -1,5 +1,7 @@
 # Old tasks are checked beside the names of the whole list
 
+Since 2026-12-28 the whole list is [looked through once](2026-12-28-the-old-list-is-looked-through-once.md), up to 100 tasks in a session in place of eight, with up to 100 names of others and of decisions. That names stand beside the tasks still holds.
+
 2026-12-28 · Owner: ostrenkiy
 
 The [check of old tasks](2026-12-28-old-tasks-near-the-work-are-checked.md) named three tasks, those nearest to the work first. Shown alone, a finished task was closed. One that another task repeats, or that a decision has ruled

@@ -39,7 +39,7 @@ them with their reasons.
                    files: what waits for a person, what is next or in progress
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
-  --near TEXT      a few old tasks to check, nearest to what you will change
+  --near TEXT      old tasks to look through once, nearest to what you change
   --change         what to tell the reviewers of this branch that it left behind
   --from -         take the open tasks of a tracker or any other tool from
                    stdin: a line of JSON for each with place, title, text and

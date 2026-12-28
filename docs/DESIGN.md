@@ -1538,11 +1538,10 @@ The reason begins with the agent's advice, "Fault: ", "Keep: " or "Leave out: ".
 for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
 the person who decided.
 
-A session that will change something checks old tasks before its work (issue 409): `prime --near TEXT` prints at most eight open tasks from files with the first lines of each, and beside them the names of the other open tasks and of the decisions, 150 of each at most.
-The nearest to TEXT comes first (BM25, `internal/rank`), then those worded like a decision, a closed task or another open one, and the rest is filled up from the others. What was named rests for 60 days, for all who share the inbox, so each task of the list has its turn, and then there is quiet. A task dated in the last 14 days is left out. The record
+A session that will change something looks through the old tasks before its work (issue 409): `prime --near TEXT` prints up to 100 open tasks from files with the first words of each, and beside them the names of the other open tasks and of the decisions, 100 of each at most and 28,000 characters in all.
+The nearest to TEXT comes first (BM25, `internal/rank`), then those worded like a decision, a closed task or another open one, then the others. What was named rests for 180 days, for all who share the inbox, and new tasks wait until there are ten, so after one look through the list there is quiet. A task dated in the last 14 days is left out. The record
 stands on the machine (`old-tasks.log`) and among the closed sessions of the inbox, as the first digits of a hash of each title. For tasks in a tool that only the agent reaches, the text has it search there itself and read at most three.
-The session closes what may be closed without a question and names it in its last message. Before it closes a task as done it writes into it each part and what shows it. One with a part that can't be shown stays open and says what is missing.
-Only the named tasks are looked at for being done. Of the others it closes a double or one that a decision rules out. The look back at the end has no word of it: there most sessions did not open the tasks they were given.
+The session closes what may be closed without a question. Before it closes a task as done it writes into it each part and what shows it. One with a part that can't be shown stays open and says what is missing. Its last message says how many it closed and why, in a few lines, and that the person can have them back. The look back at the end has no word of it: there most sessions did not open the tasks they were given.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person

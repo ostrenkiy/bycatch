@@ -15,24 +15,25 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
-// Before a session ends it checks a few old tasks against the project, and closes what is done. Told to
-// look for such tasks itself, an agent did not look: so the program names them
+// The first session that changes something looks through the whole list of old tasks once, before its work, and
+// closes what is over. Told to look for such tasks itself, an agent did not look: so the program names them
 // (docs/decisions/2026-12-28-old-tasks-near-the-work-are-checked.md).
 //
 // The words of two tasks that ask for the same are often different ones, and so are those of a task and the
 // decision that rules it out. So no order by words finds them. The session does, once it sees the names of the
-// whole list and of the decisions beside the few that it checks
+// whole list and of the decisions together
 // (docs/decisions/2026-12-28-old-tasks-are-checked-beside-the-whole-list.md).
 //
-// The nearest to the work comes first, because the session reads that code anyway, and then those that are
-// worded like something else (suspects). What was named rests, and others fill the places: so in time each task
-// of the list gets its turn, and then there is quiet.
+// Then there is quiet. Handing out a few in each session brought nearly nothing after the first look, and each
+// of those sessions paid for it. New tasks wait until there are enough of them
+// (docs/decisions/2026-12-28-the-old-list-is-looked-through-once.md).
 const (
-	oldTasksMost  = 8
+	oldTasksMost  = 100  // in one look
+	oldTasksFew   = 10   // new ones that are worth another look
 	oldTasksNear  = 1    // of them for the work, where one shares a word with it
 	oldTasksLike  = 0.25 // how much of a task another entry has to say for the session to hear of it
-	oldTasksNames = 150  // of other tasks, and as many of decisions: of a longer list those closest to the ones to check
-	oldTasksRest  = askedKeep
+	oldTasksNames = 100  // of other tasks, and as many of decisions: of a longer list those closest to the ones to check
+	oldTasksRest  = 180 * 24 * time.Hour
 	oldTasksNew   = 14 // days in which a task with a date is too new to be finished by the way
 
 	oldTasksRecord = "the old tasks" // stands among the closed sessions, as in asleep.go: a session id has no space in it
@@ -45,7 +46,7 @@ type OldTask struct {
 	Like               *home.Entry
 }
 
-// OldCheck is what a session checks: a few tasks, and beside them the names of the other open ones and of the
+// OldCheck is what a session checks: old tasks, and beside them the names of the other open ones and of the
 // decisions. All says whether these are all there are.
 type OldCheck struct {
 	Tasks          []OldTask
@@ -54,13 +55,14 @@ type OldCheck struct {
 }
 
 // OldTasks returns the tasks in files that the session of this loop is to check, the one nearest to the
-// words first, and records them. A session gets them once. It returns none where the tasks stand in a
-// tool that only the agent reaches.
+// words first, and records them. A session gets them once, and later ones only what is new. It returns none
+// where the tasks stand in a tool that only the agent reaches.
 //
 // The record stands with the inbox, for a session in the cloud, which is a new machine each time, and
 // for others who share it. An inbox that nobody has put a note into keeps none, so it stands on this
 // machine too: here.
 func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
+	here.Keep = oldTasksRest
 	if l.Homes == nil {
 		return OldCheck{}
 	}
@@ -86,8 +88,9 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 		}
 	}
 
-	var found []entry // the open tasks, those that rest too: they can be a twin
-	var free []int    // the places of those that can be named
+	first := len(had) == 0 // in half a year
+	var found []entry      // the open tasks, those that rest too: they can be a twin
+	var free []int         // the places of those that can be named
 	read := l.reader(ctx)
 	seen := map[string]bool{}
 	var closed []entry
@@ -113,7 +116,7 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 		}
 		closed = append(closed, l.closedTasks(ctx, k)...)
 	}
-	if len(free) == 0 {
+	if len(free) == 0 || !first && len(free) < oldTasksFew {
 		return OldCheck{}
 	}
 	var decided []entry

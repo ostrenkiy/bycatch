@@ -2,6 +2,7 @@ package loop
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,7 +16,10 @@ import (
 // and the session are on this machine, and the buffer can be one that many machines share. A line
 // is a time, how large the record of the session was, and a session id, so nothing a session said
 // is in it.
-type Asked struct{ File string }
+type Asked struct {
+	File string
+	Keep time.Duration // how long a line is remembered, askedKeep where it is 0
+}
 
 const (
 	// askedKeep is how long a session is remembered: longer than one is gone on with.
@@ -119,7 +123,7 @@ func (a Asked) trim(now time.Time) {
 	var keep strings.Builder
 	for _, line := range strings.Split(string(text), "\n") {
 		when, _, _ := strings.Cut(line, " ")
-		if at, err := time.Parse(time.RFC3339, when); err == nil && now.Sub(at) < askedKeep {
+		if at, err := time.Parse(time.RFC3339, when); err == nil && now.Sub(at) < cmp.Or(a.Keep, askedKeep) {
 			keep.WriteString(line + "\n")
 		}
 	}

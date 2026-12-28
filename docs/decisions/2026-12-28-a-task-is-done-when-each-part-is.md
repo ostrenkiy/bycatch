@@ -1,5 +1,7 @@
 # A task is done when each part of it is
 
+Since 2026-12-28 the whole list is [looked through once](2026-12-28-the-old-list-is-looked-through-once.md), so all of its tasks are named to check. The rest still holds.
+
 2026-12-28 · Owner: ostrenkiy
 
 In the [check of old tasks](2026-12-28-old-tasks-are-checked-beside-the-whole-list.md) an agent closed a task that was half done. The wish held for each place where the program does a certain thing. One place had it. The agent searched for others with the words of that one, found none, and wrote that

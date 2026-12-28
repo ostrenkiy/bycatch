@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
@@ -29,48 +31,93 @@ func oldTaskCLI(t *testing.T, tasks int) *testCLI {
 
 // oldTaskFiles are the files of the tasks to check that a text names, in its order.
 func oldTaskFiles(text string) []string {
-	text, _, _ = strings.Cut(text, "Other open tasks")
-	return regexp.MustCompile(`todo/[\w-]+\.md`).FindAllString(text, -1)
+	_, text, _ = strings.Cut(text, "To check, in todo/:\n")
+	text, _, _ = strings.Cut(text, "\nDecisions")
+	text, _, _ = strings.Cut(text, "\nOther open tasks")
+	var out []string
+	for _, m := range regexp.MustCompile(`(?m)^  \S.*  ([\w-]+\.md)$`).FindAllStringSubmatch(text, -1) {
+		out = append(out, m[1])
+	}
+	return out
 }
 
-// Issue 409: agents left finished tasks in the list, and told to look for some they did not. So the
-// program names a few, and in time each one of the list.
-func TestOldTasksGoRound(t *testing.T) {
+// Issue 409: agents left finished tasks in the list, and told to look for some they did not. So the program
+// names them: all of them once, and then it is quiet until there are enough new ones.
+func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 	x := oldTaskCLI(t, 27)
 	writeIn(t, x, "todo/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
+	near := func(session string) []string {
+		x.Env["BYCATCH_SESSION"] = session
+		return oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))
+	}
 	first := sortOK(t, x, "prime", "--near", "a lamp with a switch")
-	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", leftFinished, "no order to you")
+	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", leftFinished, "no order to you", oldTasksTell)
 	seen := oldTaskFiles(first)
-	if len(seen) != 8 || seen[0] != "todo/lamp.md" {
-		t.Fatalf("want 8, the nearest first: %v", seen)
+	if len(seen) != 28 || seen[0] != "lamp.md" {
+		t.Fatalf("want all 28, the nearest first: %v", seen)
 	}
-	if again := sortOK(t, x, "prime", "--near", "a lamp"); len(oldTaskFiles(again)) != 0 {
-		t.Errorf("a session gets them once:\n%s", again)
+	new := func(from, to int) {
+		for i := from; i < to; i++ {
+			writeIn(t, x, fmt.Sprintf("todo/new-%02d.md", i), fmt.Sprintf("# Mend roof %02d\n\nIt drips.\n", i))
+		}
 	}
-	for _, s := range []string{"second", "third", "fourth", "fifth"} {
-		x.Env["BYCATCH_SESSION"] = s
-		seen = append(seen, oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))...)
+	new(0, 9)
+	if again := append(near("first"), near("second")...); len(again) != 0 {
+		t.Errorf("nine new ones are not worth a look: %v", again)
 	}
-	slices.Sort(seen)
-	if len(seen) != 28 || len(slices.Compact(seen)) != 28 {
-		t.Errorf("each of the 28 comes up once, and then there is quiet: %v", seen)
+	new(9, 10)
+	if got := near("third"); len(got) != 10 || strings.Contains(strings.Join(got, " "), "lamp") {
+		t.Errorf("want the ten new ones: %v", got)
+	}
+	x.Now = x.Now.Add(100 * 24 * time.Hour)
+	if got := near("fourth"); len(got) != 0 {
+		t.Errorf("want quiet after 100 days: %v", got)
+	}
+	x.Now = x.Now.Add(100 * 24 * time.Hour)
+	if got := near("fifth"); len(got) != 38 {
+		t.Errorf("want the whole list again after half a year: %v", got)
 	}
 }
 
-// Another machine that shares the inbox, such as the next session in the cloud, goes on where this one
-// stopped. An inbox keeps records from the first note on.
-func TestOldTasksGoRoundOnANewMachine(t *testing.T) {
-	x := oldTaskCLI(t, 14)
+// Another machine that shares the inbox, such as the next session in the cloud, knows of the look. An inbox
+// keeps records from the first note on.
+func TestOldTasksAreLookedThroughOnceForAllMachines(t *testing.T) {
+	x := oldTaskCLI(t, 100)
 	sortOK(t, x, "add", "A note", "--why", "x")
-	seen := oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))
+	if n := len(oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))); n != 100 {
+		t.Errorf("want 100, got %d", n)
+	}
 	if err := os.Remove(filepath.Join(filepath.Dir(sortBufferFile(x)), "old-tasks.log")); err != nil {
 		t.Fatal(err)
 	}
 	x.Env["BYCATCH_SESSION"] = "second"
-	seen = append(seen, oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))...)
+	if got := oldTaskFiles(sortOK(t, x, "prime", "--near", "walls")); len(got) != 0 {
+		t.Errorf("they were looked at elsewhere: %v", got)
+	}
+}
+
+// A long list is gone through in several looks, and no text is so long that Claude Code would cut it.
+func TestOldTasksOfALongList(t *testing.T) {
+	x := oldTaskCLI(t, 0)
+	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
+	long := strings.Repeat("a wall that nobody has painted for years ", 8)
+	for i := range 250 {
+		writeIn(t, x, fmt.Sprintf("todo/%03d.md", i), fmt.Sprintf("# Paint %03d %s\n\n%s\n", i, long, long))
+		writeIn(t, x, fmt.Sprintf("docs/choices/%03d.md", i), fmt.Sprintf("# Leave %03d %s\n\n%s\n", i, long, long))
+	}
+	var seen []string
+	for i, want := range []int{100, 100, 50, 0} {
+		x.Env["BYCATCH_SESSION"] = fmt.Sprint("s", i)
+		out := sortOK(t, x, "prime", "--near", "walls")
+		got := oldTaskFiles(out)
+		if n := utf8.RuneCountInString(out); len(got) != want || n > oldTaskChars {
+			t.Errorf("look %d: want %d tasks, got %d in %d characters", i, want, len(got), n)
+		}
+		seen = append(seen, got...)
+	}
 	slices.Sort(seen)
-	if len(seen) != 14 || len(slices.Compact(seen)) != 14 {
-		t.Errorf("want each of the 14 once: %v", seen)
+	if len(slices.Compact(seen)) != 250 {
+		t.Error("a task came up twice")
 	}
 }
 
@@ -79,7 +126,7 @@ func TestOldTasksLeaveOutNewOnes(t *testing.T) {
 	x := oldTaskCLI(t, 0)
 	writeIn(t, x, "todo/new.md", "# New\n\n"+x.Now.Format("2006-01-02")+" · Owner: ana\n\nText.\n")
 	writeIn(t, x, "todo/old.md", "# Old\n\n2001-01-01 · Owner: ana\n\nText.\n")
-	if got := oldTaskFiles(sortOK(t, x, "prime", "--near", "new")); !slices.Equal(got, []string{"todo/old.md"}) {
+	if got := oldTaskFiles(sortOK(t, x, "prime", "--near", "new")); !slices.Equal(got, []string{"old.md"}) {
 		t.Errorf("got %v", got)
 	}
 }
@@ -125,8 +172,7 @@ func TestOldTasksThatLookOverComeFirst(t *testing.T) {
 	writeIn(t, x, "todo/closed/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
 	writeIn(t, x, "todo/dark.md", "# A lamp for the dark hall\n\nI looked for the switch again.\n")
 	out := sortOK(t, x, "prime", "--near", "wall 03")
-	above, _, _ := strings.Cut(out, "Decisions, in")
-	if got := oldTaskFiles(above); len(got) < 8 || got[0] != "todo/03.md" || !strings.Contains(above, "todo/fax.md") || !strings.Contains(above, "todo/dark.md") {
+	if got := oldTaskFiles(out); len(got) != 22 || got[0] != "03.md" || slices.Index(got, "fax.md") > 3 || slices.Index(got, "dark.md") > 3 {
 		t.Errorf("want the nearest first, and then what looks over:\n%s", out)
 	}
 	contains(t, "the hint", out, `worded like "Orders by fax are over"  docs/choices/fax.md`, `worded like "The hall is dark"  todo/closed/lamp.md`)
@@ -138,20 +184,16 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 	x := oldTaskCLI(t, 12)
 	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
 	writeIn(t, x, "docs/choices/paper.md", "# No letters on paper\n\nStamps cost too much.\n")
+	writeIn(t, x, "todo/new.md", "# Too new to check\n\n"+x.Now.Format("2006-01-02")+" · Owner: ana\n\nText.\n")
 	out := sortOK(t, x, "prime", "--near", "wall 03")
-	contains(t, "the check", out, "Decisions, in docs/choices/:\n  No letters on paper  paper.md\n", "Other open tasks, in todo/:\n", "wants the same")
-	for i := range 12 {
-		if n := strings.Count(out, fmt.Sprintf("%02d.md", i)); n != 1 {
-			t.Errorf("task %d stands there %d times:\n%s", i, n, out)
-		}
-	}
+	contains(t, "the check", out, "Decisions, in docs/choices/:\n  No letters on paper  paper.md\n", "Other open tasks, in todo/:\n  Too new to check  new.md\n", "wants the same")
 	// A long list is cut to the names closest to the tasks above, and says so.
-	x = oldTaskCLI(t, 200)
+	x = oldTaskCLI(t, 250)
 	out = sortOK(t, x, "prime", "--near", "wall 03")
 	contains(t, "a long list", out, "Other open tasks, those closest to the ones above, in todo/:\n")
 	_, names, _ := strings.Cut(out, "Other open tasks")
-	if n := strings.Count(names, ".md\n"); n != 150 {
-		t.Errorf("want 150 names, got %d", n)
+	if n := strings.Count(names, ".md\n"); n != 100 {
+		t.Errorf("want 100 names, got %d", n)
 	}
 }
 
@@ -159,7 +201,7 @@ func TestOldTasksStandBesideTheWholeList(t *testing.T) {
 func TestOldTasksAreClosedPartByPart(t *testing.T) {
 	x := oldTaskCLI(t, 12)
 	out := sortOK(t, x, "prime", "--near", "wall 03")
-	contains(t, "the check", out, "does all of it already", oldTaskParts, "Whether it is done is looked at when its turn comes")
+	contains(t, "the check", out, "does all of it already", oldTaskParts)
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
 	x.Env["BYCATCH_SESSION"] = "second"
 	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), oldTaskParts)
