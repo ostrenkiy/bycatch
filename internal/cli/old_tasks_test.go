@@ -51,7 +51,7 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 		return oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))
 	}
 	first := sortOK(t, x, "prime", "--near", "a lamp with a switch")
-	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksTell)
+	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", "no order to you", oldTasksPut)
 	if strings.Contains(first, leftFinished) {
 		t.Error("the look closes nothing before the person says yes")
 	}
@@ -69,7 +69,10 @@ func TestOldTasksAreLookedThroughOnce(t *testing.T) {
 		t.Errorf("nine new ones are not worth a look: %v", again)
 	}
 	new(9, 10)
-	if got := near("third"); len(got) != 10 || strings.Contains(strings.Join(got, " "), "lamp") {
+	x.Env["BYCATCH_SESSION"] = "third"
+	later := sortOK(t, x, "prime", "--near", "a lamp")
+	contains(t, "a later look", later, leftFinished, oldTaskParts, oldTasksTell)
+	if got := oldTaskFiles(later); len(got) != 10 || slices.Contains(got, "lamp.md") {
 		t.Errorf("want the ten new ones: %v", got)
 	}
 	x.Now = x.Now.Add(100 * 24 * time.Hour)
@@ -113,6 +116,9 @@ func TestOldTasksOfALongList(t *testing.T) {
 		x.Env["BYCATCH_SESSION"] = fmt.Sprint("s", i)
 		out := sortOK(t, x, "prime", "--near", "walls")
 		got := oldTaskFiles(out)
+		if want > 0 && !strings.Contains(out, oldTasksPut) {
+			t.Errorf("look %d is still of the first round, and asks", i)
+		}
 		if n := utf8.RuneCountInString(out); len(got) != want || n > oldTaskChars {
 			t.Errorf("look %d: want %d tasks, got %d in %d characters", i, want, len(got), n)
 		}

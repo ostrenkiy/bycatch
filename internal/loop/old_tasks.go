@@ -48,10 +48,12 @@ type OldTask struct {
 
 // OldCheck is what a session checks: old tasks, and beside them the names of the other open ones and of the
 // decisions. All says whether these are all there are.
+// Ask says that the list is looked through for the first time, so the person decides what is closed.
 type OldCheck struct {
 	Tasks          []OldTask
 	Others, Ruling []home.Entry
 	All            bool
+	Ask            bool
 }
 
 // OldTasks returns the tasks in files that the session of this loop is to check, the one nearest to the
@@ -75,8 +77,12 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	if had == nil || session != "" && had[session] {
 		return OldCheck{}
 	}
+	looks := here.numbers() // how many tasks each look had, of whatever age
 	for _, e := range ends {
 		words := strings.Fields(e.Reason)
+		if e.Session == oldTasksRecord && len(words) > 0 {
+			looks = append(looks, int64(len(words)-1))
+		}
 		if e.Session != oldTasksRecord || len(words) == 0 || l.Now.Sub(e.At) >= oldTasksRest {
 			continue
 		}
@@ -153,13 +159,14 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	})
 	order = append(order, others...)
 	order = order[:min(len(order), oldTasksMost)]
-	var out OldCheck
+	// A long list takes several looks, and the first round is over with one that is not full.
+	out := OldCheck{Ask: !slices.ContainsFunc(looks, func(n int64) bool { return n < oldTasksMost })}
 	own := cmp.Or(session, "-")
 	for _, i := range order {
 		out.Tasks = append(out.Tasks, OldTask{Title: found[i].Title, Where: string(found[i].Pointer), Text: found[i].text, Like: like[i]})
 		own += " " + oldTaskKey(found[i].Title)
 	}
-	if !here.Add(own, 0, l.Now) {
+	if !here.Add(own, int64(len(order)), l.Now) {
 		return OldCheck{}
 	}
 	if _, err := l.Buffer.EndSession(ctx, buffer.End{Session: oldTasksRecord, Actor: l.Who.Actor, Reason: own, At: l.Now}); err != nil {

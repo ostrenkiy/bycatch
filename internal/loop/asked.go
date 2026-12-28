@@ -95,6 +95,19 @@ func (a Asked) since(then time.Time) map[string]bool {
 	return out
 }
 
+// numbers returns what stands in each line, of whatever age.
+func (a Asked) numbers() (out []int64) {
+	text, _ := os.ReadFile(a.File)
+	for _, line := range strings.Split(string(text), "\n") {
+		if words := strings.Fields(line); len(words) > 1 {
+			if n, err := strconv.ParseInt(words[1], 10, 64); err == nil {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 // Add notes that a session is asked now, and reports whether it could: without that the session
 // would be asked again and again, so it is not asked at all.
 func (a Asked) Add(session string, record int64, now time.Time) bool {
