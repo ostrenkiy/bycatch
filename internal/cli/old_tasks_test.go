@@ -27,21 +27,22 @@ func oldTaskCLI(t *testing.T, tasks int) *testCLI {
 	return x
 }
 
-// oldTaskFiles are the files that a text names, in its order.
+// oldTaskFiles are the files of the tasks to check that a text names, in its order.
 func oldTaskFiles(text string) []string {
+	text, _, _ = strings.Cut(text, "Other open tasks")
 	return regexp.MustCompile(`todo/[\w-]+\.md`).FindAllString(text, -1)
 }
 
 // Issue 409: agents left finished tasks in the list, and told to look for some they did not. So the
 // program names a few, and in time each one of the list.
 func TestOldTasksGoRound(t *testing.T) {
-	x := oldTaskCLI(t, 11)
+	x := oldTaskCLI(t, 27)
 	writeIn(t, x, "todo/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
 	first := sortOK(t, x, "prime", "--near", "a lamp with a switch")
 	contains(t, "the first", first, "The hall is dark", "Nobody finds the switch", leftFinished, "no order to you")
 	seen := oldTaskFiles(first)
-	if len(seen) != 3 || seen[0] != "todo/lamp.md" {
-		t.Fatalf("want 3, the nearest first: %v", seen)
+	if len(seen) != 8 || seen[0] != "todo/lamp.md" {
+		t.Fatalf("want 8, the nearest first: %v", seen)
 	}
 	if again := sortOK(t, x, "prime", "--near", "a lamp"); len(oldTaskFiles(again)) != 0 {
 		t.Errorf("a session gets them once:\n%s", again)
@@ -51,15 +52,15 @@ func TestOldTasksGoRound(t *testing.T) {
 		seen = append(seen, oldTaskFiles(sortOK(t, x, "prime", "--near", "a lamp"))...)
 	}
 	slices.Sort(seen)
-	if len(seen) != 12 || len(slices.Compact(seen)) != 12 {
-		t.Errorf("each of the 12 comes up once, and then there is quiet: %v", seen)
+	if len(seen) != 28 || len(slices.Compact(seen)) != 28 {
+		t.Errorf("each of the 28 comes up once, and then there is quiet: %v", seen)
 	}
 }
 
 // Another machine that shares the inbox, such as the next session in the cloud, goes on where this one
 // stopped. An inbox keeps records from the first note on.
 func TestOldTasksGoRoundOnANewMachine(t *testing.T) {
-	x := oldTaskCLI(t, 6)
+	x := oldTaskCLI(t, 14)
 	sortOK(t, x, "add", "A note", "--why", "x")
 	seen := oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))
 	if err := os.Remove(filepath.Join(filepath.Dir(sortBufferFile(x)), "old-tasks.log")); err != nil {
@@ -68,8 +69,8 @@ func TestOldTasksGoRoundOnANewMachine(t *testing.T) {
 	x.Env["BYCATCH_SESSION"] = "second"
 	seen = append(seen, oldTaskFiles(sortOK(t, x, "prime", "--near", "walls"))...)
 	slices.Sort(seen)
-	if len(seen) != 6 || len(slices.Compact(seen)) != 6 {
-		t.Errorf("want each of the 6 once: %v", seen)
+	if len(seen) != 14 || len(slices.Compact(seen)) != 14 {
+		t.Errorf("want each of the 14 once: %v", seen)
 	}
 }
 
@@ -117,15 +118,39 @@ func TestOldTasksElsewhere(t *testing.T) {
 
 // A task that looks ruled out, done before or doubled comes up before its turn, with what it looks like.
 func TestOldTasksThatLookOverComeFirst(t *testing.T) {
-	x := oldTaskCLI(t, 9)
+	x := oldTaskCLI(t, 20)
 	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
 	writeIn(t, x, "docs/choices/fax.md", "# Orders by fax are over\n\nNobody has a fax machine.\n")
 	writeIn(t, x, "todo/fax.md", "# Orders by fax\n\nPrint a sheet for the fax machine.\n")
 	writeIn(t, x, "todo/closed/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
 	writeIn(t, x, "todo/dark.md", "# A lamp for the dark hall\n\nI looked for the switch again.\n")
 	out := sortOK(t, x, "prime", "--near", "wall 03")
-	if got := oldTaskFiles(out); len(got) < 4 || got[0] != "todo/03.md" || !strings.Contains(out, "todo/fax.md") || !strings.Contains(out, "todo/dark.md") {
+	above, _, _ := strings.Cut(out, "Decisions, in")
+	if got := oldTaskFiles(above); len(got) < 8 || got[0] != "todo/03.md" || !strings.Contains(above, "todo/fax.md") || !strings.Contains(above, "todo/dark.md") {
 		t.Errorf("want the nearest first, and then what looks over:\n%s", out)
 	}
-	contains(t, "the hint", out, `worded like "Orders by fax are over"  docs/choices/fax.md`, `worded like "The hall is dark"  todo/closed/lamp.md`, "be other work")
+	contains(t, "the hint", out, `worded like "Orders by fax are over"  docs/choices/fax.md`, `worded like "The hall is dark"  todo/closed/lamp.md`)
+}
+
+// Two tasks that ask for the same in different words, and a task beside the decision that rules it out, are
+// recognised by who reads both names. So the names of the whole list stand beside those to check.
+func TestOldTasksStandBesideTheWholeList(t *testing.T) {
+	x := oldTaskCLI(t, 12)
+	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
+	writeIn(t, x, "docs/choices/paper.md", "# No letters on paper\n\nStamps cost too much.\n")
+	out := sortOK(t, x, "prime", "--near", "wall 03")
+	contains(t, "the check", out, "Decisions, in docs/choices/:\n  No letters on paper  paper.md\n", "Other open tasks, in todo/:\n", "wants the same")
+	for i := range 12 {
+		if n := strings.Count(out, fmt.Sprintf("%02d.md", i)); n != 1 {
+			t.Errorf("task %d stands there %d times:\n%s", i, n, out)
+		}
+	}
+	// A long list is cut to the names closest to the tasks above, and says so.
+	x = oldTaskCLI(t, 200)
+	out = sortOK(t, x, "prime", "--near", "wall 03")
+	contains(t, "a long list", out, "Other open tasks, those closest to the ones above, in todo/:\n")
+	_, names, _ := strings.Cut(out, "Other open tasks")
+	if n := strings.Count(names, ".md\n"); n != 150 {
+		t.Errorf("want 150 names, got %d", n)
+	}
 }

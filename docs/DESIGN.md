@@ -1538,8 +1538,8 @@ The reason begins with the agent's advice, "Fault: ", "Keep: " or "Leave out: ".
 for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
 the person who decided.
 
-A session that will change something checks old tasks before its work (issue 409): `prime --near TEXT` prints at most three open tasks from files with the first lines of each. The nearest to TEXT come first
-(BM25, `internal/rank`), the rest is filled up from the others. What was named rests for 60 days, for all who share the inbox, so each task of the list has its turn, and then there is quiet. A task dated in the last 14 days is left out. The record
+A session that will change something checks old tasks before its work (issue 409): `prime --near TEXT` prints at most eight open tasks from files with the first lines of each, and beside them the names of the other open tasks and of the decisions, 150 of each at most.
+The nearest to TEXT comes first (BM25, `internal/rank`), then those worded like a decision, a closed task or another open one, and the rest is filled up from the others. What was named rests for 60 days, for all who share the inbox, so each task of the list has its turn, and then there is quiet. A task dated in the last 14 days is left out. The record
 stands on the machine (`old-tasks.log`) and among the closed sessions of the inbox, as the first digits of a hash of each title. For tasks in a tool that only the agent reaches, the text has it search there itself and read at most three.
 The session closes what may be closed without a question and names it in its last message. The look back at the end has no word of it: there most sessions did not open the tasks they were given.
 

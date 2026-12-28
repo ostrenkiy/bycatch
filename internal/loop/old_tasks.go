@@ -19,16 +19,21 @@ import (
 // look for such tasks itself, an agent did not look: so the program names them
 // (docs/decisions/2026-12-28-old-tasks-near-the-work-are-checked.md).
 //
-// The nearest to the work comes first, because the session reads that code anyway. The others are those that
-// look finished, doubled or ruled out (suspects). A task often describes a complaint in words that no code
-// has, so words alone never find it. What was named rests, and others fill the places: so in time each task
+// The words of two tasks that ask for the same are often different ones, and so are those of a task and the
+// decision that rules it out. So no order by words finds them. The session does, once it sees the names of the
+// whole list and of the decisions beside the few that it checks
+// (docs/decisions/2026-12-28-old-tasks-are-checked-beside-the-whole-list.md).
+//
+// The nearest to the work comes first, because the session reads that code anyway, and then those that are
+// worded like something else (suspects). What was named rests, and others fill the places: so in time each task
 // of the list gets its turn, and then there is quiet.
 const (
-	oldTasksMost = 3
-	oldTasksNear = 1    // of them for the work, where one shares a word with it
-	oldTasksLike = 0.25 // how much of a task another entry has to say for the session to hear of it
-	oldTasksRest = askedKeep
-	oldTasksNew  = 14 // days in which a task with a date is too new to be finished by the way
+	oldTasksMost  = 8
+	oldTasksNear  = 1    // of them for the work, where one shares a word with it
+	oldTasksLike  = 0.25 // how much of a task another entry has to say for the session to hear of it
+	oldTasksNames = 150  // of other tasks, and as many of decisions: of a longer list those closest to the ones to check
+	oldTasksRest  = askedKeep
+	oldTasksNew   = 14 // days in which a task with a date is too new to be finished by the way
 
 	oldTasksRecord = "the old tasks" // stands among the closed sessions, as in asleep.go: a session id has no space in it
 )
@@ -40,6 +45,14 @@ type OldTask struct {
 	Like               *home.Entry
 }
 
+// OldCheck is what a session checks: a few tasks, and beside them the names of the other open ones and of the
+// decisions. All says whether these are all there are.
+type OldCheck struct {
+	Tasks          []OldTask
+	Others, Ruling []home.Entry
+	All            bool
+}
+
 // OldTasks returns the tasks in files that the session of this loop is to check, the one nearest to the
 // words first, and records them. A session gets them once. It returns none where the tasks stand in a
 // tool that only the agent reaches.
@@ -47,18 +60,18 @@ type OldTask struct {
 // The record stands with the inbox, for a session in the cloud, which is a new machine each time, and
 // for others who share it. An inbox that nobody has put a note into keeps none, so it stands on this
 // machine too: here.
-func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) []OldTask {
+func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 	if l.Homes == nil {
-		return nil
+		return OldCheck{}
 	}
 	ends, err := l.Buffer.Ends(ctx)
 	if err != nil {
-		return nil
+		return OldCheck{}
 	}
 	session := strings.Join(strings.Fields(l.Who.Session), "")
 	had := here.since(l.Now.Add(-oldTasksRest))
 	if had == nil || session != "" && had[session] {
-		return nil
+		return OldCheck{}
 	}
 	for _, e := range ends {
 		words := strings.Fields(e.Reason)
@@ -66,7 +79,7 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) []OldTask 
 			continue
 		}
 		if session != "" && words[0] == session {
-			return nil
+			return OldCheck{}
 		}
 		for _, w := range words[1:] {
 			had[w] = true
@@ -101,7 +114,7 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) []OldTask 
 		closed = append(closed, l.closedTasks(ctx, k)...)
 	}
 	if len(free) == 0 {
-		return nil
+		return OldCheck{}
 	}
 	var decided []entry
 	if k, ok := l.Rules.Kind("decision"); ok && k.Home != rules.HomeAgent && k.Adapter() != nil {
@@ -136,19 +149,60 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) []OldTask 
 		return cmp.Compare(oldTaskKey(session+found[a].Title), oldTaskKey(session+found[b].Title))
 	})
 	order = append(order, others...)
-	var out []OldTask
+	order = order[:min(len(order), oldTasksMost)]
+	var out OldCheck
 	own := cmp.Or(session, "-")
-	for _, i := range order[:min(len(order), oldTasksMost)] {
-		out = append(out, OldTask{Title: found[i].Title, Where: string(found[i].Pointer), Text: found[i].text, Like: like[i]})
+	for _, i := range order {
+		out.Tasks = append(out.Tasks, OldTask{Title: found[i].Title, Where: string(found[i].Pointer), Text: found[i].text, Like: like[i]})
 		own += " " + oldTaskKey(found[i].Title)
 	}
 	if !here.Add(own, 0, l.Now) {
-		return nil
+		return OldCheck{}
 	}
 	if _, err := l.Buffer.EndSession(ctx, buffer.End{Session: oldTasksRecord, Actor: l.Who.Actor, Reason: own, At: l.Now}); err != nil {
-		return nil
+		return OldCheck{}
 	}
+	var rest []entry
+	for i, e := range found {
+		if !slices.Contains(order, i) {
+			rest = append(rest, e)
+		}
+	}
+	var allTasks, allRulings bool
+	out.Others, allTasks = beside(out.Tasks, rest)
+	out.Ruling, allRulings = beside(out.Tasks, decided)
+	out.All = allTasks && allRulings
 	return out
+}
+
+// beside are the entries that a session compares the tasks with, in the order of their list, and whether they
+// are all of them. Of a long list it is those closest to one of the tasks.
+func beside(tasks []OldTask, list []entry) (out []home.Entry, all bool) {
+	keep := map[int]bool{}
+	if len(list) > oldTasksNames {
+		texts := make([]rank.Text, len(list))
+		for i, e := range list {
+			texts[i] = rank.Text{Title: e.Title, Body: e.text}
+		}
+		closest := rank.NewClosest(texts)
+		var rows [][]int
+		for _, t := range tasks {
+			rows = append(rows, closest.To(rank.Text{Title: t.Title, Body: t.Text}, -1, oldTasksNames))
+		}
+		for place := range oldTasksNames {
+			for _, row := range rows {
+				if place < len(row) && len(keep) < oldTasksNames {
+					keep[row[place]] = true
+				}
+			}
+		}
+	}
+	for i, e := range list {
+		if len(list) <= oldTasksNames || keep[i] {
+			out = append(out, e.Entry)
+		}
+	}
+	return out, len(out) == len(list)
 }
 
 // suspects are the free ones among the open tasks in the order in which they look as if they could go. A task
