@@ -82,6 +82,7 @@ func eachStep(file string, began func(said string), did func(command string, edi
 			return false
 		}
 	}
+	codex := codexSteps{did: did}
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
@@ -114,13 +115,13 @@ func eachStep(file string, began func(said string), did func(command string, edi
 		case "event_msg", "response_item":
 			asks, said, steps := codexLine(line.Payload)
 			if asks {
+				codex.over()
 				began(said)
 			}
-			for _, s := range steps {
-				did(s.command, s.edits)
-			}
+			codex.take(steps)
 		}
 	}
+	codex.over()
 	return lines.Err() == nil
 }
 
