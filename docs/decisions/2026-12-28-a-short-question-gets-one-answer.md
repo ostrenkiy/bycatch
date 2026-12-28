@@ -1,0 +1,20 @@
+# A short question gets one answer
+
+2026-12-28 · Owner: ostrenkiy
+
+Asked "What comes first?", Codex sometimes answered straight from the brief and used no tool. The question at the end of the turn then made it say the same once more. The earlier [rule for questions about the notes](2026-12-26-a-question-about-the-notes-is-answered-once.md)
+looks for a command of Bycatch, and here there was none. Claude Code has the same path.
+
+Chosen by Claude while repairing it, and easy to change:
+
+- **One short question, a short reply and no tool bring no look back.** The question has up to 100 characters and ends with a question mark, the reply has under 500.
+- **Anything more brings it, as before.** "No dark theme. What comes first?" holds a decision, and so can "We never deliver on Sundays, right?", so a second sentence or a comma is enough. A long reply can hold ideas.
+- **It is put off and not spent.** The next turn that is about something else brings it, for everything since.
+- **Not chosen: silence whenever no tool ran.** A wish that the person states in such a chat would be lost.
+
+What this can cost: a wish put as one short question, which the agent answers without noting it, in a chat that ends there.
+
+## Commands stand alone in Codex
+
+The rules that setup writes let `bycatch prime` and others out of Codex's sandbox. They match only a command that stands alone. In most chats the agent opened the skill and ran one in the same line, before it could read there how to do it, and had to run it
+again. So the brief says it, in Codex only.

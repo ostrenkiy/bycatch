@@ -59,6 +59,8 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		{asks, code("const [a, b] = await Promise.all([tools.exec_command({cmd: `bycatch sort`}), tools.exec_command({cmd: \"cat \\\"a b.py\\\"\"})])"), output, says},
 		{asks, exec("bycatch check"), output, says},
 		{newer, exec("bycatch sort"), ran, output, exec("cat cart.py"), output, says},
+		{asks, says},
+		{newer, says},
 		{newer, exec("cat cart.py"), output, says, newer, exec("bycatch check"), output, says},
 	} {
 		if q := turn(lines...); q != "" {
@@ -66,7 +68,6 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		}
 	}
 	for _, lines := range [][]string{
-		{asks, says},
 		{asks, exec("cat cart.py"), output, exec("bycatch sort"), output, says},
 		{asks, exec("bycatch sort"), output, patch, output, says},
 		{asks, code(`await tools.exec_command({cmd: "bycatch sort"})`), output, code(`await tools.apply_patch("*** Begin Patch")`), output, says},

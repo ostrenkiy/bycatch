@@ -123,6 +123,10 @@ var leftLook = "When your work is done, and before the message that ends it, run
 // a command an agent writes again.
 const leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes."
 
+// leftAlone is for Codex. Its rules let a command of Bycatch out of the sandbox only where it stands alone.
+// Agents opened the skill and ran one in the same line, and it failed and had to run again.
+var leftAlone = "Run each " + brand.Name + " command alone, never in one line with another: the sandbox stops it there."
+
 // leftNear has a session check old tasks before its work, so that no command of its own stands between the
 // work and the answer.
 var leftNear = "If your task will change the project, run " + brand.Cmd("prime", "--near", nearWords) + " once before you begin, in a few words: it names old tasks that may be done."

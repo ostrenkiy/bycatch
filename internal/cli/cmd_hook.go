@@ -289,6 +289,7 @@ type hookLeft struct {
 	told  bool        // session-start: the session is to look back before its last message
 	look  string      // session-start: how it is told so
 	near  bool        // session-start: there is a list whose old tasks it can check
+	alone bool        // session-start: the harness keeps a command of Bycatch in its sandbox unless it stands alone
 	offer bool        // session-start: the session offers the person to go through what waits
 
 	// remind are the faults that this session-start reminds the person of.
@@ -339,6 +340,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		if handsOver(harness) {
 			left.look = leftAnswer
 		}
+		left.alone = harness == project.ActorCodex
 		_, left.near = taskKind(l.Rules)
 		return left
 	}
@@ -364,6 +366,9 @@ func (l hookLeft) text() string {
 		text := leftHookText(*l.state)
 		if l.near {
 			text += leftNear + "\n"
+		}
+		if l.alone {
+			text += leftAlone + "\n"
 		}
 		if l.told {
 			text += l.look + "\n"
