@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"cmp"
+
 	"github.com/ostrenkiy/bycatch/internal/brand"
 )
 
@@ -13,10 +15,10 @@ import (
 // session of a few minutes gets none: with some real work a record has 0.8 MB (hook_told.go).
 const remindEvery = 600_000
 
-// hookFileRun prints the reminder where one is due. It runs after every tool that read or changed a
+// hookFileRun prints the reminder, or the question of hook_hand.go, where one is due. It runs after every tool that read or changed a
 // file, so it is quick, and says nothing about anything that goes wrong.
-func hookFileRun(c *Context, in hookInput) {
-	text := hookRemind(c, in)
+func hookFileRun(c *Context, harness string, in hookInput) {
+	text := cmp.Or(hookRemind(c, in), hookHand(c, harness, in))
 	if text == "" {
 		return
 	}

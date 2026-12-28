@@ -111,7 +111,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
   B-2  1d  no kind yet  "Tune the cache size"
   B-1  1d  no kind yet  "Fix the flaky login test"
-` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftLook + "\n"
+` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftAnswer + "\n"
 		if got != want {
 			t.Errorf("source %s: the hook prints:\n%s\nwant:\n%s", source, got, want)
 		}
@@ -119,9 +119,9 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 
 	// On Windows one line more names the shell, for Claude Code only.
 	x.System = "windows"
-	for harness, last := range map[string]string{"claude-code": shellHint("windows", "claude-code"), "codex": leftLook + "\n"} {
+	for harness, last := range map[string]string{"claude-code": leftAnswer + "\n" + shellHint("windows", "claude-code"), "codex": leftLook + "\n"} {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "on-windows", "source": "startup"})
-		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); last == "" || !strings.HasSuffix(got, leftLook+"\n"+strings.TrimPrefix(last, leftLook+"\n")) {
+		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); !strings.HasSuffix(got, last) {
 			t.Errorf("%s on Windows: the hook prints:\n%s", harness, got)
 		}
 	}
@@ -153,7 +153,7 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 	x.Now = testNow.Add(5 * 24 * time.Hour)
 	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftLook+"\n")); n >= leftHookChars {
+	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftAnswer+"\n")); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
 	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, not listed here ("+brand.Cmd("sort", "--all")+")\n") {

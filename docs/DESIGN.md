@@ -298,7 +298,7 @@ also accepted before it. Every command takes `--json` and `--help`. `bycatch`, `
 | `setup` | `[--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--only claude\|codex] [--no-allow] [--login ADDRESS] [--everywhere on\|off] [--here [--apart]] [--projects] [--let-in PATH]… [--trust ADDRESS]… [--remove [--keep-program]]` |
 | `check` | `[--report]` |
 | `init` | `[--project NAME] [--only claude\|codex\|project] [--no-allow] [--join] [--home KIND=HOME]… [--tasks HOME] [--decisions HOME] [--ask-first KINDS] [--remove]` |
-| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told] [--near TEXT]] [--near TEXT]` |
+| `prime` | `[--limit N] [--overview [--from -]] [--mine [--told]]` |
 | `add` | `TITLE --why TEXT [--kind K] [--done-when TEXT]… [--path P]… [--noticed DAY [--session ID]]` |
 | `sort` | `[B...] [--show \| --done \| --drop \| --send \| --under PLACE \| --same B \| --placed PATH [--detail] \| --answer TEXT \| --later \| --undo] [--dropped] [--kind K] [--owner NAME] [--to DOC] [--part-of PLACE] [--done-when TEXT] [--date DAY]` |
 | `show` | `B...`, the same as `sort B...` |
@@ -1479,12 +1479,14 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   title is listed, a line says that titles are text other people wrote. The block stays under
   2,000 characters. It says too that an agent's own memory is no note, since that stays on one computer. When the rules file or the buffer cannot be read, one line says so in its
   place. `bycatch prime` prints the same block uncut, and fails in that case. A line lets a wish that is listed steer
-  the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message.
+  the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message; in Claude Code answer once.
 - **Valid here, but on another branch only** (`internal/loop/elsewhere.go`): a rule, a decision or a fact that went into a file of the
   repository on another branch is listed too, as long as its copy is kept and the file here has no passage with half of its title's words. Nothing
   is said where the file on that branch lacks those words as well: it was written in other words then. Tasks and ideas are left out.
 - **`file`** runs after a tool has read or changed a file (Claude Code: `Read`, `Edit`, `Write`, `NotebookEdit` and a shell; Codex: `apply_patch`). When the record of the session
   has grown by 600 KB since the last time, it repeats in two sentences what is worth a note (`internal/cli/hook_remind.go`).
+  In Claude Code the first tool of a session also brings the question what would be lost if the person never replied (`internal/cli/hook_hand.go`),
+  so that an agent notes it before it answers. `stop` asks it only where that did not happen or the record has grown by 600 KB since.
 - **`stop`** runs at the end of every turn. When the session has noted at least `ask_after`
   items it was not asked about, it marks them as asked, in the transaction that reads them, and
   says one line, which makes the session go on. The person sees that line too, so it is short and in
@@ -1534,11 +1536,6 @@ The reason begins with the agent's advice, "Fault: ", "Keep: " or "Leave out: ".
 `sort` show it beside the item as `advice: keep`, read from the reason, so the buffer has no field
 for it. The entry that goes home, or the line under a larger item, leaves the advice out: it was for
 the person who decided.
-
-Before that a session that changed something checks old tasks (issue 409): `prime --near TEXT`, alone or with `--mine --told`, prints at most three open tasks from files with the first lines of each. The nearest to TEXT come first
-(BM25, `internal/rank`), the rest is filled up from the others. What was named rests for 60 days, for all who share the inbox, so each task of the list has its turn, and then there is quiet. A task dated in the last 14 days is left out. The record
-stands on the machine (`old-tasks.log`) and among the closed sessions of the inbox, as the first digits of a hash of each title. For tasks in a tool that only the agent reaches, the text has it search there itself and read at most three.
-The session closes what may be closed without a question and names it in its last message. Without `--near` the look back only says how to get the tasks, and nothing is used up.
 
 - **When.** At the first end of a turn whose last message has 200 characters or more, or where the
   record of the session has 600,000 bytes. The second is for a session that talks to the person
