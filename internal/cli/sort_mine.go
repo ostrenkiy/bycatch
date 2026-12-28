@@ -181,13 +181,8 @@ func primeMine(c *Context, told bool) error {
 	if !ask.Empty() {
 		parts = append(parts, mineText(l.Rules, ask))
 	}
-	if told || c.Has("near") {
-		if text := oldTasks(c, l); text != "" {
-			parts = append([]string{text}, parts...)
-		}
-	}
 	if told {
-		parts = append(parts, toldText())
+		parts = append(parts, toldText(l.Rules))
 	}
 	if len(parts) == 0 {
 		c.Printf("this session left nothing in the buffer; %s lists what others left\n", brand.Cmd("sort"))
@@ -232,15 +227,18 @@ func groomSayAgain(c *Context, session string) string {
 	return "- If you offered them a clean-up in this session and they have not answered, say it again in one line before the notes, with the number and not as a question, such as: Your tracker has 40 open tasks; say \"clean up\" and I suggest what can go. A \"yes\" to the notes is none to this.\n"
 }
 
-// lastMessage is how the agent ends the turn that the hook made longer. The person has the answer
-// already, one message further up, and many read only the last one: it is what a notification shows
-// (issue 239). Sending the whole answer again was tried: people read the same list twice.
+// lastMessage is how the agent ends the turn. Many people read only the last message: it is what a
+// notification shows (issue 239). An agent that had sent the answer already was told to shorten it, and
+// left out what the person had asked for, such as a list to pass on (issue 411). So it comes whole, even
+// where that makes it twice (docs/decisions/2026-12-28-the-last-message-holds-the-whole-answer.md).
 func lastMessage() string {
 	return "Then write the message that ends this turn. Many people read only that one, on a phone or in a notification, so it has to stand without the ones before it:\n" +
-		"- It begins with what they asked for, not with the notes: the answer itself, with its numbers, names and links and with what they have to decide. \"It is ready\" and \"as I said above\" are no answers. " +
-		"If you sent the answer already, only what it comes to, in at most five lines, and never the same text again. If it ends with a question to them, say before it what they need in order to answer, such as the main figures of a table. A question that you asked them before and that is still open stands in it again, also one about an older note. An offer to update " + brand.Title + " does not.\n" +
+		"- It begins with what they asked for, not with the notes, and holds all of it: each number, name, date and link, what they have to know or decide, and a text, a list or a table that they are to use in full, ready to copy. " +
+		"If you sent the answer already, send it again whole and leave nothing out. Never point to a message above. \"It is ready\" and \"as I said above\" are no answers. Whole does not mean long: no word more than the answer needs.\n" +
+		"- A question that you asked them before and that is still open stands in it again, also one about an older note, with what they need in order to answer. An offer to update " + brand.Title + " does not.\n" +
 		"- Then what became of the notes, in a sentence, and what waits for them. With nothing to say there, say nothing.\n" +
-		"- No word about this command, about sorting or about looking back.\n"
+		"- No word about this command, about sorting or about looking back.\n" +
+		"- Is there still something to do? Do it first. Then the next thing you write is the answer itself, and not a line that says it is coming: a turn can end with that line, and the person has nothing.\n"
 }
 
 // mineItems is how many items of each kind `prime --mine` lists.
@@ -311,7 +309,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 			} else {
 				free("A smaller detail, and whatever you are in doubt about", "--drop")
 			}
-			b.WriteString(". Name in your reply what you dropped.\n")
+			b.WriteString(". Name in your reply what you dropped, and each find of yours that went onto the list.\n")
 			b.WriteString("What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.\n")
 		}
 		b.WriteString(mineHomes(r, ask))

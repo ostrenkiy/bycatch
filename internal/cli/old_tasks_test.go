@@ -83,18 +83,24 @@ func TestOldTasksLeaveOutNewOnes(t *testing.T) {
 	}
 }
 
-func TestOldTasksInTheLookBack(t *testing.T) {
+// The check stood right before the last message, and turns ended with it and without an answer. It comes before
+// the work, and the look back at the end has no word of it.
+func TestOldTasksComeBeforeTheWork(t *testing.T) {
 	x := oldTaskCLI(t, 3)
-	// The check comes before the look back, which says to search for nothing new.
-	out := sortOK(t, x, "prime", "--mine", "--told", "--near", "walls")
-	if i, j := strings.Index(out, "Old tasks to check"), strings.Index(out, "Look back at what you told"); i != 0 || j < i {
-		t.Errorf("the old tasks come first:\n%s", out)
+	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "first", "source": "startup"})
+	brief := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
+	contains(t, "the brief", brief, leftNear)
+	out := sortOK(t, x, "prime", "--mine", "--told")
+	if strings.Contains(out, "ld task") || strings.Contains(out, "--near") {
+		t.Errorf("the look back speaks of old tasks:\n%s", out)
 	}
-	// Without words the session learns how to get them, and nothing is used up.
-	x.Env["BYCATCH_SESSION"] = "second"
-	out = sortOK(t, x, "prime", "--mine", "--told")
-	if !strings.HasPrefix(out, "If you changed something") || !strings.Contains(out, brand.Cmd("prime", "--near", nearWords)) || len(oldTaskFiles(out)) != 0 {
-		t.Errorf("without words:\n%s", out)
+	sortFails(t, x, 2, "give it alone", "prime", "--mine", "--told", "--near", "walls")
+	contains(t, "the check", sortOK(t, x, "prime", "--near", "walls"), "before your own work", "Then do what the person asked for")
+	// Without a place for tasks there is no list to check.
+	writeIn(t, x, brand.RulesFile(), "ask_told = true\n[kinds.task]\nhome = \"undecided\"\nneeds = [\"done-when\"]\n")
+	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "second", "source": "startup"})
+	if brief := sortOK(t, x, "hook", "session-start", "--harness", "claude-code"); strings.Contains(brief, "--near") {
+		t.Errorf("no place is chosen:\n%s", brief)
 	}
 }
 
@@ -104,14 +110,7 @@ func TestOldTasksElsewhere(t *testing.T) {
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"agent\"\nplace = \"Linear, team Web\"\nneeds = [\"done-when\"]\n")
 	contains(t, "a tool", sortOK(t, x, "prime", "--near", "walls"), "In Linear, team Web, search the open tasks", "at most 3", leftFinished)
 	writeIn(t, x, brand.RulesFile(), "[kinds.task]\nhome = \"undecided\"\nneeds = [\"done-when\"]\n")
-	if out := sortOK(t, x, "prime", "--mine", "--told", "--near", "walls"); strings.Contains(out, "Old tasks") {
+	if out := sortOK(t, x, "prime", "--near", "walls"); strings.Contains(out, "Old tasks") {
 		t.Errorf("no place is chosen:\n%s", out)
 	}
-}
-
-// An agent tried to close the file of a task as if it were a note.
-func TestSortSaysHowATaskInAFileIsClosed(t *testing.T) {
-	x := oldTaskCLI(t, 1)
-	contains(t, "the check", sortOK(t, x, "prime", "--near", "walls"), closeByHand)
-	sortFails(t, x, 2, "change it yourself, as this project closes others", "sort", "--done", "todo/00.md", "--proof", "docs/decisions/5.md")
 }

@@ -111,7 +111,8 @@ what the agent would do and why:
 > 2. **Two buttons say the same.** I'd drop it: the form goes away next week. (B-7)
 
 Answer as you like: "yes", "yes to 1, drop 2", "1 later, and tell me more about 2". Ask "what waits for me?" to go
-through the rest. Once a day a session offers that by itself.
+through the rest. A session offers that by itself once, and again when something new waits. Only a fault that hits somebody who
+uses your project comes back: a chat on a later day says it again in one line, until you say yes, no or "later".
 
 **Then look back at your old chats.** Claude Code and Codex keep them on your computer, Claude Code for 30 days unless you changed that. Say:
 

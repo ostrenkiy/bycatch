@@ -151,11 +151,7 @@ func TestTakeBackInANewSession(t *testing.T) {
 		}
 		line, _, _ = strings.Cut(line, "\n")
 		x.Now = x.Now.Add(time.Minute)
-		args := strings.Fields(line)
-		for i := range args {
-			args[i] = strings.Trim(args[i], `'"`) // a path such as C:/Users/ABCDEF~1 stands in quotes, for a shell
-		}
-		sortOK(t, x, args...)
+		sortOK(t, x, shellFields(line)...)
 	}
 	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B2**\n- **2026-09-04 · C**\n- **2026-09-05 · D**\n")
 	next("1")
@@ -261,4 +257,18 @@ func TestListKeepsLettersOnWindows(t *testing.T) {
 	if got := groomListLine(line, "linux"); got != string(line) {
 		t.Errorf("elsewhere: %s", got)
 	}
+}
+
+// shellFields splits a line as a shell does, for words in single quotes: the short name of a folder on Windows
+// has a tilde in it, and the program puts such a path into quotes.
+func shellFields(line string) []string {
+	var out []string
+	for i, part := range strings.Split(line, "'") {
+		if i%2 == 1 {
+			out = append(out, part)
+		} else {
+			out = append(out, strings.Fields(part)...)
+		}
+	}
+	return out
 }

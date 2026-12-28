@@ -92,6 +92,9 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
 as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
+It is offered to you once. Only a fault that hits somebody who uses your project comes back on a later day, until you answer.
+
+Before a session changes something, it checks a few old tasks near its work, so that finished ones leave the list.
 
 You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.

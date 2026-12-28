@@ -97,5 +97,5 @@ func closedLine(items []buffer.Item) string {
 	if more := len(items) - len(names); more > 0 {
 		text += ", and " + plural(more, "other", "others")
 	}
-	return text + ". Your last message has to name each of them by its title, after a short answer to what they asked."
+	return text + ". Your last message has to hold the whole answer to what they asked, and then name each of them by its title."
 }

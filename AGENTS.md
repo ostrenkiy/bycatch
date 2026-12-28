@@ -7,6 +7,8 @@ A leftover is noted with `bycatch add` when it turns up, and `--why` takes the r
 
 If no brief of unsorted leftovers is in context yet, run `bycatch prime`: without it no session sees what earlier ones left. The `bycatch` skill explains the kinds and sorting.
 
+Where the `bycatch` command is not found, this section does not apply: install nothing, and do not mention it unless the person asks. `.bycatch.rules.toml` names where tasks and decisions are kept.
+
 When the work has an item, the change and the item name each other. A change without one is fine. Commit message and pull or merge request name it in the form its tool knows (`Closes #12`, `Fixes ENG-12`), or by address. If the item does not show the change by itself, add the address of the change there.
 <!-- bycatch:end -->
 

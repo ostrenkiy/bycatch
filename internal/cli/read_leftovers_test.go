@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // leftHookInput is a hook's JSON for the test's own session and directory.
@@ -110,7 +111,7 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 		want := brand.Title + ` leftovers · 2 unsorted · 0 waiting for a person
   B-2  1d  no kind yet  "Tune the cache size"
   B-1  1d  no kind yet  "Fix the flaky login test"
-` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftLook + "\n"
+` + leftAuthorship + " " + leftFollow + "\n" + leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n" + leftNear + "\n" + leftAnswer + "\n"
 		if got != want {
 			t.Errorf("source %s: the hook prints:\n%s\nwant:\n%s", source, got, want)
 		}
@@ -118,9 +119,9 @@ func TestHookSessionStartListsWhatAnotherSessionLeft(t *testing.T) {
 
 	// On Windows one line more names the shell, for Claude Code only.
 	x.System = "windows"
-	for harness, last := range map[string]string{"claude-code": shellHint("windows", "claude-code"), "codex": leftLook + "\n"} {
+	for harness, last := range map[string]string{"claude-code": leftAnswer + "\n" + shellHint("windows", "claude-code"), "codex": leftLook + "\n"} {
 		x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "on-windows", "source": "startup"})
-		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); last == "" || !strings.HasSuffix(got, leftLook+"\n"+strings.TrimPrefix(last, leftLook+"\n")) {
+		if got := sortOK(t, x, "hook", "session-start", "--harness", harness); !strings.HasSuffix(got, last) {
 			t.Errorf("%s on Windows: the hook prints:\n%s", harness, got)
 		}
 	}
@@ -152,7 +153,7 @@ func TestHookLeftoversStayUnderTheirSize(t *testing.T) {
 	x.Now = testNow.Add(5 * 24 * time.Hour)
 	x.Stdin = leftHookInput(t, x, map[string]any{"session_id": "the-next-session", "source": "startup"})
 	got := sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
-	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftLook+"\n")); n >= leftHookChars {
+	if n := utf8.RuneCountInString(strings.TrimSuffix(got, leftNear+"\n"+leftAnswer+"\n")); n >= leftHookChars {
 		t.Errorf("the leftovers block is %d characters; the limit is %d:\n%s", n, leftHookChars, got)
 	}
 	if !strings.HasPrefix(got, brand.Title+" leftovers · 17 unsorted, 17 past the limit of 3d · 3 waiting for a person · 40 older asleep, not listed here ("+brand.Cmd("sort", "--all")+")\n") {
@@ -234,7 +235,7 @@ The person asked for it or decided it, or somebody who uses the project is hit, 
   Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
   A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and say it first in your reply.
 A detail that changes how a larger item is done: ` + sort + ` --under PLACE puts one line under that item (an address, or a document)
-Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
+Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped, and each find of yours that went onto the list.
 What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
@@ -461,7 +462,7 @@ func TestALongPathCutsNoCommand(t *testing.T) {
 // Whoever changes one of the texts that say what is worth a note changes the others too: asked for
 // more in one place and for less in another, an agent notes more.
 func TestTextsAskForTheSameNotes(t *testing.T) {
-	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText()} {
+	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText(&rules.Rules{})} {
 		if !strings.Contains(text, "hits somebody who uses the project") && !strings.Contains(text, "somebody who uses the project is hit") {
 			t.Errorf("%s does not say that a find has to hit a user:\n%s", name, text)
 		}
@@ -475,7 +476,7 @@ func TestTextsAskForTheSameNotes(t *testing.T) {
 			t.Errorf("the brief does not say %q", part)
 		}
 	}
-	if !strings.Contains(toldText(), "decided against you close") {
+	if !strings.Contains(toldText(&rules.Rules{}), "decided against you close") {
 		t.Error("the look back asks about a task that the person has decided against")
 	}
 }
