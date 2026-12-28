@@ -123,6 +123,10 @@ var leftLook = "When your work is done, and before the message that ends it, run
 // a command an agent writes again.
 const leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes."
 
+// leftNear has a session check old tasks before its work, so that no command of its own stands between the
+// work and the answer.
+var leftNear = "If your task will change the project, run " + brand.Cmd("prime", "--near", nearWords) + " once before you begin, in a few words: it names old tasks that may be done."
+
 // leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
 // such a wish, built the thing the other way, and asked only afterwards
 // (docs/decisions/2026-12-26-a-wish-stays-in-view-until-its-branch-is-merged.md).

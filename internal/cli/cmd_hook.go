@@ -288,6 +288,7 @@ type hookLeft struct {
 	state *loop.State // session-start: what the buffer holds
 	told  bool        // session-start: the session is to look back before its last message
 	look  string      // session-start: how it is told so
+	near  bool        // session-start: there is a list whose old tasks it can check
 	offer bool        // session-start: the session offers the person to go through what waits
 
 	// remind are the faults that this session-start reminds the person of.
@@ -338,6 +339,7 @@ func hookLeftovers(ctx context.Context, c *Context, cfg *project.Config, event, 
 		if handsOver(harness) {
 			left.look = leftAnswer
 		}
+		_, left.near = taskKind(l.Rules)
 		return left
 	}
 	end, err := l.SessionEnd(ctx, in.Reason)
@@ -360,6 +362,9 @@ func (l hookLeft) text() string {
 		return leftUnavailable(l.err, l.held)
 	case l.state != nil:
 		text := leftHookText(*l.state)
+		if l.near {
+			text += leftNear + "\n"
+		}
 		if l.told {
 			text += l.look + "\n"
 		}

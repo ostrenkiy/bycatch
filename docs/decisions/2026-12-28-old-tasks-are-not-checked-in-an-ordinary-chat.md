@@ -2,6 +2,8 @@
 
 2026-12-28 · Owner: ostrenkiy
 
+Replaced by [a few old tasks are checked in a session that changes something](2026-12-28-old-tasks-near-the-work-are-checked.md): the reason below did not hold.
+
 Finished tasks stay on a list, because no agent looks for them (issue 409). For a few hours main had a check: a session that changed something got up to three old tasks to look at (#410). It is taken out again before any version had it (issue 415).
 
 The check closed finished tasks, and rightly. But the agent had housekeeping to do beside the person's work. Some turns ended with a line such as "I'm writing up the result now", and the person never got the result. With the check before the work the closing still came after it, and an answer was lost again.
