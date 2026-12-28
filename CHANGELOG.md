@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A colleague without Bycatch is left in peace.** In a repository that you set up with `bycatch init`, `AGENTS.md` told every agent to run `bycatch prime`, also on a computer where nobody has Bycatch. The agent tried it, and some told your colleague that the program is missing.
+Now the section says that it does not apply there. Run `bycatch init` once more in such a repository and commit the change. `bycatch check` names the ones with the old text.
+
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
 

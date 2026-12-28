@@ -202,10 +202,10 @@ func TestAgentsBlockText(t *testing.T) {
 	if blocks, err := findBlocks(block + "\n"); err != nil || len(blocks) != 1 {
 		t.Errorf("the block does not read back as one block (%v)", err)
 	}
-	if len(lines) < 7 || len(lines) > 12 {
-		t.Errorf("the block has %d lines, want about ten: it is loaded into every session", len(lines))
+	if len(lines) < 7 || len(lines) > 14 {
+		t.Errorf("the block has %d lines, want about a dozen: it is loaded into every session", len(lines))
 	}
-	if n := utf8.RuneCountInString(block); n > 1200 {
+	if n := utf8.RuneCountInString(block); n > 1400 {
 		t.Errorf("the block has %d characters; it is loaded into every session", n)
 	}
 	inner := strings.Join(lines[1:len(lines)-1], "\n")
@@ -217,13 +217,15 @@ func TestAgentsBlockText(t *testing.T) {
 		t.Errorf("the block has a list item %q; it is three short paragraphs", m)
 	}
 	for what, re := range map[string]string{
-		"what a leftover is":                    `worth keeping[^.]*no home yet`,
-		"how one is noted, and when":            "`bycatch add` when it turns up",
-		"that a reason is needed, and why":      "`--why`[^.]*because",
-		"when to sort":                          "(?i)before the session stops[^.]*`bycatch sort`",
-		"where the brief comes from, and why":   "If no brief [^.]*`bycatch prime`[^.]*without it[^.]*\\.",
-		"where the rest is said":                "`" + brand.SkillName() + "` skill",
-		"what does not belong among the others": regexp.QuoteMeta(phrase("boundary")),
+		"what a leftover is":                     `worth keeping[^.]*no home yet`,
+		"how one is noted, and when":             "`bycatch add` when it turns up",
+		"that a reason is needed, and why":       "`--why`[^.]*because",
+		"when to sort":                           "(?i)before the session stops[^.]*`bycatch sort`",
+		"where the brief comes from, and why":    "If no brief [^.]*`bycatch prime`[^.]*without it[^.]*\\.",
+		"where the rest is said":                 "`" + brand.SkillName() + "` skill",
+		"what somebody without the program does": "command is not found[^.]*do not mention it",
+		"where such a person finds things":       "`" + regexp.QuoteMeta(brand.RulesFile()) + "` names where",
+		"what does not belong among the others":  regexp.QuoteMeta(phrase("boundary")),
 	} {
 		if !regexp.MustCompile(re).MatchString(inner) {
 			t.Errorf("the block does not say %s (no match for %q):\n%s", what, re, inner)
@@ -632,7 +634,7 @@ func TestLoopSkillFollowsTheSettings(t *testing.T) {
 					t.Errorf("left_behind = %s: the block speaks of the comment: %v", behind, got)
 				}
 			}
-			if n := utf8.RuneCountInString(agentsBlockFor(r)); n > 1200 {
+			if n := utf8.RuneCountInString(agentsBlockFor(r)); n > 1400 {
 				t.Errorf("%s: the block has %d characters", changes, n)
 			}
 			_, body, _ := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n\n")
