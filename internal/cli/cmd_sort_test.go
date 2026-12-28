@@ -201,9 +201,9 @@ waiting for a person
   B-2  4d  question  "Keep the v1 API, or may it break?"
       why: two customers use it
 kinds
-  task       work someone should do · an issue in this repository
+  task       work someone should do, and whatever a person wants, for some day too · an issue in this repository
   question   something only a person can settle · stays here until a person answers
-  idea       something that might be worth doing, with nobody committed to it · an entry in docs/ideas.md
+  idea       something that might be worth doing, and that no person asked for · an entry in docs/ideas.md
   decision   a choice that was made, with its reason · an entry in docs/decisions.md
   rule       a short instruction that applies in every session · the instruction file (the agent puts it there)
   procedure  steps for a recurring job · a skill or a how-to page (the agent puts it there)

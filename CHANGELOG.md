@@ -21,9 +21,14 @@ so it notes what would be lost first and answers once. Where it did answer alrea
 Now the section says that it does not apply there. Run `bycatch init` once more in such a repository and commit the change. `bycatch check` names the ones with the old text.
 
 **Finished tasks leave the list, with one yes.** An agent could read a task that was long done and leave it there. Now the first session that changes something looks through your old tasks once, beside your decisions, and finds those that the project shows to be finished, that are there twice, or that you decided against.
-That session takes some minutes longer. It tells you in a few lines how many can go and why. One "yes" closes them, and until then nothing changes. Then it is quiet, until ten new tasks have grown old. From then on your agent closes such tasks by itself, tells you which, and "bring back" opens them again.
+That session takes some minutes longer. It tells you in a few short lines which can go and why. One "yes" closes them, and until then nothing changes. Then it is quiet, until ten new tasks have grown old. From then on your agent closes such tasks by itself, tells you which, and "bring back" opens them again.
 This works for tasks in files. With more than 100 of them it takes several sessions, and each asks once. In a tool such as Linear your agent looks up only a few tasks near its work, as before, and closes what is proven.
 A task that asks for several things counts as finished only when each of them is shown to be done.
+
+**Every wish stands on your one task list.** If your tasks were files, Bycatch made a second folder for ideas, and a wish of yours could end up there, where nobody looks. Now whatever you ask for is a task, "some day" too, and goes onto your list without a second yes, unless you want to be asked first.
+Ideas that nobody asked for stand on the same list and say so. If you keep ideas in a place of their own, name it with `bycatch init --home idea=PLACE`. A rules file that has the second folder already keeps it.
+
+**A reminder says what it is about.** "Two notes wait for you" left you asking which ones. Now it names them. The question about old tasks is a few short lines, "clean up" is not offered in the same message, and after your yes you read one line.
 
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.

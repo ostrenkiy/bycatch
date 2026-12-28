@@ -77,9 +77,9 @@ func leftTidy() string {
 // faster than they emptied it, and left a finished task in it
 // (docs/decisions/2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md). It has to hear the aim too, and
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
-const leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
-	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
-	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
+const leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later (a task, not an idea) and what they decide. " +
+	"A find of your own beyond your task gets a note only if somebody who uses the project is hit: a wrong result, lost data, someone who sees what they should not. " +
+	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "Repair at once a small fault in a file you change anyway, unless the person limited the work. " +
 	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
 
 // leftDecisions sends a session to what was decided before it does something else. The inbox put
@@ -99,7 +99,7 @@ const leftReplaced = "If their own words replace one, correct it in the same tur
 	"Change no other decision, and name in your last message the one you changed."
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
-const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
+const leftMost = "At most 6 open tasks may be finds of agents. With 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
 
 // leftFinished has a session take a task out of the list instead of noting that it can go. The owner
 // chose on 2026-12-27 that this needs no question, because a closed task can be opened again. An agent
@@ -107,7 +107,7 @@ const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, s
 // Where a task is a file or a line, agents close it by deleting it, so one that Git has not got yet stays
 // (docs/decisions/2026-12-27-an-uncommitted-task-is-never-deleted.md).
 const leftFinished = "Close a task in the list without asking if the code proves it finished, if it is there twice, if the person has decided against it, or if the project's own documents rule it out. " +
-	"Lose nothing in it that still holds, and tell the person. Do not delete one that is not committed to Git: mark it as closed there. "
+	"Lose nothing in it that still holds, and tell the person. Do not delete one that is not committed to Git: mark it closed there. "
 
 // leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
 // decision into the first and noted nothing, and no other computer, person or agent saw it.
@@ -286,6 +286,8 @@ func groomOffer(ctx context.Context, c *Context, cfg *project.Config, l *loop.Lo
 	cloud := c.Env.Get(envCloud) != ""
 	switch {
 	case due == nil:
+		return nil
+	case due.Look == "" && due.Asleep == 0 && l.OldTasksHold(ctx, loopOldTasks(cfg)):
 		return nil
 	case cloud && (due.Look != "" || cfg.Server == ""):
 		// A machine of the cloud remembers nothing, so only an inbox that others see too can.

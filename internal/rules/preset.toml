@@ -48,7 +48,7 @@ every = "off"
 # `lifetime` is for later checks.
 
 [kinds.task]
-is = "work someone should do"
+is = "work someone should do, and whatever a person wants, for some day too"
 home = "undecided"
 needs = ["done-when"]
 lifetime = "until done or dropped"
@@ -59,7 +59,7 @@ home = "buffer"
 lifetime = "until answered"
 
 [kinds.idea]
-is = "something that might be worth doing, with nobody committed to it"
+is = "something that might be worth doing, and that no person asked for"
 home = "undecided"
 lifetime = "expires unless someone takes it on"
 

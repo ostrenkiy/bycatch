@@ -272,16 +272,19 @@ var oldTasksLeft = "The list of old tasks is still open here. Go through what is
 // oldTasksPut puts the first look through a list to the person, for one yes. Many tasks can go at once here, and
 // they may have Bycatch for a day. The note keeps the list where the answer comes in a later session, or never.
 var oldTasksPut = "In this look you close nothing yourself and change no task. Note those that can go, all in one note: " +
-	brand.Cmd("add", "\"Close N old tasks that are over\"", "--kind", "question", "--why", "\"...\"") + ". The reason begins with \"After a yes: look at each once more, write into it what shows that it is over, and close it.\" Then come the number or name of each and in a few words what shows it, 4,000 characters at most. " +
-	oldTasksClose + "Then do what the person asked for. If any can go, the message with their answer ends with a few lines: how many old tasks can go, one line for each reason (done already, there twice, decided against, no longer there) with their numbers or names, " +
-	"and last the question whether you may close them. One \"yes\" is enough, or \"yes, but not\" and a number. Say nothing about those that stay.\n" +
+	brand.Cmd("add", "\"May I close these N old tasks: 012, 034, 041?\"", "--kind", "question", "--why", "\"...\"") + ". The title names them by number or in a word or two, in 180 characters at most, and ends with \"and N more\" if they don't fit. The reason begins with \"After a yes: look at each once more, write into it what shows that it is over, and close it.\" Then come the number or name of each and in a few words what shows it, 4,000 characters at most. " +
+	oldTasksClose + "Then do what the person asked for. If any can go, the message with their answer ends like this, with no more words than here, in no other list and under no number:\n" +
+	"  **" + waitMark + " 6 old tasks can go**\n" +
+	"  Done already: 012, 034, 058\n  There twice: 019, 077\n  You decided against it: 008\n" +
+	"  May I close them? \"Yes\" is enough, or \"yes, but not 034\".\n" +
+	"The fourth reason is \"No longer there\". A task without a number gets two or three words. Say nothing about those that stay.\n" +
 	"After their yes, which can come days later, read each file again as it is then. One that has changed since stays if it is not clearly over, and you say so. Into each other one write what shows that it is over, and close it in the way others were closed there, in a commit of its own if you commit. Then answer the note and take it out: " +
-	brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME") + ", then " + brand.Cmd("sort", "ID", "--done") + ".\n"
+	brand.Cmd("sort", "ID", "--answer", "TEXT", "--owner", "NAME") + ", then " + brand.Cmd("sort", "ID", "--done") + ". Tell them in one line how many are closed. Don't name those again; name only one that stayed, with the reason.\n"
 
 // oldTasksTell is how the person hears of a later look. It closes without a question, so the message says how
 // the tasks come back.
 var oldTasksTell = "If you commit your work, give the closed tasks a commit of their own, so that one step brings them back. " +
-	oldTasksClose + "Then do what the person asked for. If you closed any, the message with their answer ends with a few lines: how many old tasks you closed, then one line for each reason (done already, there twice, decided against, no longer there) with their numbers or names, " +
+	oldTasksClose + "Then do what the person asked for. If you closed any, the message with their answer ends with one line on how many old tasks you closed, one short line for each reason (done already, there twice, decided against, no longer there) with nothing but numbers or two or three words for each task, " +
 	"and that they can say \"bring back\" with a number, or with \"all\". What shows it stands in each closed task. Say nothing about those that stay.\n"
 
 // oldTaskParts has an agent show each part of a task before it closes it as done. One found the place where a

@@ -120,6 +120,36 @@ func (l *Loop) oldSession() string {
 	return cmp.Or(strings.Join(strings.Fields(l.Who.Session), ""), "-")
 }
 
+// OldTasksHold reports whether an offer to clean up the list has to wait, because the look through the old tasks does
+// the same: while one is due that was never done, and for a month after one. With both in one message the person
+// read two questions about one list.
+func (l *Loop) OldTasksHold(ctx context.Context, here Asked) bool {
+	if l.Homes == nil {
+		return false
+	}
+	here.Keep = oldTasksRest
+	done, _, ok := l.oldLooks(ctx, here)
+	if !ok || len(done) > 0 {
+		return !ok || slices.ContainsFunc(done, func(d oldLook) bool { return l.Now.Sub(d.at) < cleanUpRest })
+	}
+	read := l.reader(ctx)
+	for _, k := range l.Rules.Kinds {
+		if !k.NeedsDoneWhen() || k.Home == rules.HomeAgent || k.Adapter() == nil {
+			continue
+		}
+		entries, ok, err := read(k)
+		if ok && err == nil && slices.ContainsFunc(entries, l.oldTask) {
+			return true
+		}
+	}
+	return false
+}
+
+// oldTask reports whether a task has no day, or is too old to be finished by the way.
+func (l *Loop) oldTask(e entry) bool {
+	return e.created.IsZero() || l.daysAgo(e.created) >= oldTasksNew
+}
+
 // OldTasks returns the tasks in files that the session of this loop is to check, the one nearest to the
 // words first. Once a session has gone through them (OldTasksDone), they come no more, and later sessions get only
 // what is new. It returns none where the tasks stand in a tool that only the agent reaches.
@@ -195,7 +225,7 @@ func (l *Loop) OldTasks(ctx context.Context, near string, here Asked) OldCheck {
 				continue // two kinds can share a place
 			}
 			seen[string(e.Pointer)] = true
-			if !had[key] && (e.created.IsZero() || l.daysAgo(e.created) >= oldTasksNew) {
+			if !had[key] && l.oldTask(e) {
 				had[key] = true
 				free = append(free, len(found))
 			}

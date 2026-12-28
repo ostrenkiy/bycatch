@@ -39,8 +39,8 @@ message to a person, name it by number and title: nobody knows the numbers by he
 ## Choosing a kind
 
 The kind decides the home, by `.bycatch.rules.toml`, so choose by what the item is for:
-- task: work someone should do, with `bycatch sort ID --send --done-when TEXT`.
-- decision: a choice that was made, with its reason. idea: nobody committed to it yet.
+- task: work to do, a person's wish too: `bycatch sort ID --send --done-when TEXT`.
+- idea: only what no person asked for. decision: a choice made, with its reason.
 - fact: what the code does not say. In files, `bycatch sort ID --send --to DOC` names it.
 - question: one this chat does not wait for. It waits in the buffer; put it to them. Only
   their word takes it out: `bycatch sort ID --answer TEXT --owner NAME`.

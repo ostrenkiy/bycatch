@@ -1340,12 +1340,12 @@ func TestInitGivesANewRepositoryTheInbox(t *testing.T) {
 	}
 	b.ok("init", "--tasks", "files")
 	out := b.ok("sort", "B-1", "--send").stdout
-	file := regexp.MustCompile(`B-1 sent to (docs/ideas/\d{4}-\d\d-\d\d-cache-the-price-list\.md)\n`).FindStringSubmatch(out)
+	file := regexp.MustCompile(`B-1 sent to (docs/tasks/\d{4}-\d\d-\d\d-cache-the-price-list\.md)\n`).FindStringSubmatch(out)
 	if file == nil {
 		t.Fatalf("sort prints %q", out)
 	}
-	if ideas := b.read(file[1]); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") {
-		t.Errorf("docs/ideas/ holds:\n%s", ideas)
+	if ideas := b.read(file[1]); !strings.Contains(ideas, "Cache the price list") || !strings.Contains(ideas, "Owner: ana") || !strings.Contains(ideas, "An idea: ask before you build it.") {
+		t.Errorf("docs/tasks/ holds:\n%s", ideas)
 	}
 }
 

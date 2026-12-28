@@ -51,8 +51,8 @@ func TestInitHomesByFlag(t *testing.T) {
 		"later":            {[]string{"--tasks", "later", "--decisions", "later"}, homesNone},
 		"tasks to GitHub":  {[]string{"--tasks", "github"}, "agent GitHub Issues of this repository | agent GitHub Issues of this repository | undecided | undecided"},
 		"tasks to a tool":  {[]string{"--tasks", "Linear, team Web"}, "agent Linear, team Web | agent Linear, team Web | undecided | undecided"},
-		"all in files":     {[]string{"--tasks", "files", "--decisions", "files"}, "markdown docs/tasks/ | markdown docs/ideas/ | markdown docs/decisions/ | markdown"},
-		"in a folder":      {[]string{"--tasks", "notes/work/", "--decisions", "adr/"}, "markdown notes/work/ | markdown notes/ideas/ | markdown adr/ | markdown"},
+		"all in files":     {[]string{"--tasks", "files", "--decisions", "files"}, "markdown docs/tasks/ | markdown docs/tasks/ | markdown docs/decisions/ | markdown"},
+		"in a folder":      {[]string{"--tasks", "notes/work/", "--decisions", "adr/"}, "markdown notes/work/ | markdown notes/work/ | markdown adr/ | markdown"},
 		"by kind":          {[]string{"--home", "task=Jira", "--home", "decision=DECISIONS.md"}, "agent Jira | undecided | markdown DECISIONS.md | undecided"},
 		"a kind of a pair": {[]string{"--tasks", "github", "--home", "idea=Notion"}, "agent GitHub Issues of this repository | agent Notion | undecided | undecided"},
 	} {
@@ -116,7 +116,7 @@ func TestInitHomesDialogue(t *testing.T) {
 		"later":             {"later\nlater\n", homesNone},
 		"nonsense":          {"docs/adr\ndocs/adr\ndocs/adr\n", homesNone},
 		"both":              {"Linear, team Web\nfiles\n", "agent Linear, team Web | agent Linear, team Web | markdown docs/decisions/ | markdown"},
-		"a mistake, then":   {"docs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/ideas/ | undecided | undecided"},
+		"a mistake, then":   {"docs/adr\nfiles\n\n", "markdown docs/tasks/ | markdown docs/tasks/ | undecided | undecided"},
 		"the second alone":  {"\nfiles\n", "undecided | undecided | markdown docs/decisions/ | markdown"},
 		"no newline at end": {"github", github + " | " + github + " | undecided | undecided"},
 	} {
