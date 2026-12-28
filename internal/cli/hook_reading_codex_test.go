@@ -25,6 +25,7 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 	newer := line("event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "UserMessage", "id": "1",
 		"content": []map[string]any{{"type": "text", "text": "What comes first?", "text_elements": []string{}}}}})
 	ran := line("event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "CommandExecution", "command": []string{"bash", "-c", "bycatch sort"}}})
+	opened := line("event_msg", map[string]any{"type": "item_completed", "item": map[string]any{"type": "CommandExecution", "command": []string{"pwsh.exe", "-NoProfile", "-Command", "Get-Content .agents/skills/bycatch/SKILL.md -TotalCount 15"}}})
 	exec := func(cmd string) string {
 		return line("response_item", map[string]any{"type": "function_call", "name": "exec_command", "arguments": args(map[string]any{"cmd": cmd})})
 	}
@@ -61,6 +62,8 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		{newer, exec("bycatch sort"), ran, output, exec("cat cart.py"), output, says},
 		{asks, says},
 		{newer, says},
+		{newer, code(`const cmd = "bycatch sort"; await tools.exec_command({cmd})`), ran, output, exec("cat cart.py"), output, says},
+		{newer, code(`const cmd = "cat " + skill; await tools.exec_command({cmd})`), opened, output, says},
 		{newer, exec("cat cart.py"), output, says, newer, exec("bycatch check"), output, says},
 	} {
 		if q := turn(lines...); q != "" {
@@ -80,6 +83,26 @@ func TestStopIsSilentAfterAQuestionInCodex(t *testing.T) {
 		x = sortCLI(t)
 		if q := turn(lines...); !strings.HasPrefix(q, toldStart) {
 			t.Errorf("not asked after %s", lines)
+		}
+	}
+}
+
+// Records that Codex 0.180.0-alpha.5.1 wrote itself, cut to the lines that count. A program stood in for the model and gave
+// it the JavaScript. In a real chat the command stood in a form that was not found, and "What comes first?" was answered twice.
+func TestStopReadsWhatRanInCodex(t *testing.T) {
+	for name, asked := range map[string]bool{
+		"list-first":               false,
+		"list-first-in-a-variable": false,
+		"list-first-then-a-change": true,
+		"code-first":               true,
+	} {
+		file, err := filepath.Abs(filepath.Join("testdata", "codex-0.180", name+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := toldStop(t, sortCLI(t), map[string]any{"last_assistant_message": strings.Repeat("First, settle the delivery time. ", 18), "transcript_path": file})
+		if got := strings.HasPrefix(q, toldStart); got != asked {
+			t.Errorf("%s: asked is %v, want %v", name, got, asked)
 		}
 	}
 }
