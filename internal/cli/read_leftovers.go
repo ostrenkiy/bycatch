@@ -34,7 +34,7 @@ var leftFull = leftView{unsorted: -1, waiting: -1, branches: -1}
 
 // leftHookChars is the size the leftovers block of the session-start hook stays under.
 // It is there in every session of the repository.
-const leftHookChars = 3280
+const leftHookChars = 3750
 
 // leftHookViews are the forms of the block the hook tries, largest first. The newest
 // items come first in the list, so they are the last to go.
@@ -78,6 +78,22 @@ const leftNotice = "Keep the project's task list short, so that the person sees 
 	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
 	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
 
+// leftDecisions sends a session to what was decided before it does something else. The inbox put
+// decisions into their place and named it to nobody, so the next agent proposed what the person had
+// turned down (docs/decisions/2026-12-27-the-brief-says-where-decisions-are.md).
+func leftDecisions(place string) string {
+	if place == "" {
+		return ""
+	}
+	return "Decisions of this project are kept in " + cut(place, 120) + ". Before you change or propose something, look through their titles and open those that bear on it. " +
+		"What the person says now goes before an older decision. " + leftReplaced + "\n"
+}
+
+// leftReplaced keeps a decision from being followed after the person has changed their mind. A line that
+// sends sessions to the decisions gives an outdated one more weight too.
+const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, its title says it too, and the old text stays below. The file keeps its name. " +
+	"Change no other decision, and name in your last message the one you changed."
+
 // leftMost is where agents stop filling the list. What the person asked for never counts.
 const leftMost = "At most 6 open tasks may be finds of agents. If there are 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
 
@@ -100,7 +116,7 @@ const leftMemory = "If you have a memory of your own, note what the person says 
 // they looked back in the middle of the work, and one ended without an answer. In Claude Code leftAnswer
 // stands in its place.
 var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says. If you changed something, add --near " + nearWords + ", in a few words: it names old tasks that may be done. " +
-	"Answer only after that, or the person reads it twice. A short answer needs none of this."
+	"Answer only after that, or they read it twice. A short answer needs none of this."
 
 // leftAnswer is for Claude Code, where the question of the look back comes beside the first tool
 // (hook_hand.go). A command that every session ran at its end made some write the same answer twice: after
@@ -194,6 +210,7 @@ func leftText(s loop.State, v leftView) string {
 		b.WriteString(leftOnce + leftToYou + "\n")
 	}
 	b.WriteString(loopUnsent(s))
+	b.WriteString(leftDecisions(s.Decisions))
 	b.WriteString(leftNotice + "\n" + leftCommands() + "\n" + leftTidy() + "\n")
 	return b.String()
 }
@@ -242,6 +259,7 @@ func leftState(c *Context, cfg *project.Config) (state loop.State, on bool, err 
 	}
 	state, err = l.State(c.Context())
 	state = loopInView(l, cfg, state)
+	state.Decisions = l.Decisions(c.Context())
 	if err == nil {
 		state.Groom = groomOffer(c.Context(), c, cfg, l, state.Asleep)
 	}

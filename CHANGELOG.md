@@ -8,6 +8,9 @@ its notes from here: the section has to be there before the version is tagged.
 **You get one answer, and all of it.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in the first. In Claude Code the question now comes while the agent works,
 so it notes what would be lost first and answers once. Where it did answer already, it sends all of it again.
 
+**Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that changed something gets up to three old tasks to check before it ends, those closest to its work first. The next session gets others, so in time each task has its turn.
+It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
+
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
 
@@ -16,8 +19,10 @@ on another day, then after three days, then once a week. Your yes, your no or "l
 
 **`bycatch sort` takes several notes.** `bycatch sort B-1 B-2 --send --owner NAME` and the same with `--done`, `--drop`, `--ask`, `--undo` and `--kind` no longer end with an error. Each note gets its own line.
 
-**Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that changed something gets up to three old tasks to check before it ends, those closest to its work first. The next session gets others, so in time each task has its turn.
-It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
+**Your agent looks at what was decided.** Bycatch put your decisions into the place you chose, and the next session was never told to look there, so it could propose what you had
+turned down. Now each session hears at its start where decisions are kept and when to look, whether that is a folder, a file or a tool such as Notion. It hears nothing of it as long as a
+folder or file has no decision yet. What you say now always goes before an older decision: your agent corrects the old one,
+keeps its text below, and tells you.
 
 **Days are the days of your calendar.** A task that you said yes to shortly after midnight could be filed under the day before, and west of Greenwich in the evening under the day after,
 because Bycatch took the day of UTC there. Now a day in a file name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
