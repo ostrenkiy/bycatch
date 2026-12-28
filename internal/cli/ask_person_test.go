@@ -60,7 +60,7 @@ func TestPrimeMineIsAboutTheCallersSession(t *testing.T) {
 	sortFails(t, x, 2, "--mine and --overview", "prime", "--mine", "--overview")
 }
 
-// A session offers once a day to go through what waits, and not in the cloud, where nothing
+// A session offers to go through what waits, once until something new waits or a month is over, and not in the cloud, where nothing
 // remembers that it did.
 func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 	x := sortCLI(t)
@@ -85,8 +85,19 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 	if out := start(); strings.Contains(out, offer) {
 		t.Errorf("a second time:\n%s", out)
 	}
-	x.Now = testNow.Add(offerAgain)
-	contains(t, "the next day", start(), offer)
+	x.Now = testNow.Add(offerRest)
+	if out := start(); strings.Contains(out, offer) {
+		t.Errorf("nothing new waits:\n%s", out)
+	}
+	sortOK(t, x, "add", "Which size?", "--why", "x", "--kind", "question")
+	contains(t, "something new waits", start(), offer, "(2 notes)")
+	x.Now = testNow.Add(offerRest + time.Hour)
+	sortOK(t, x, "add", "Which shape?", "--why", "x", "--kind", "question")
+	if out := start(); strings.Contains(out, offer) {
+		t.Errorf("new, and the last offer was an hour ago:\n%s", out)
+	}
+	x.Now = testNow.Add(offerRest + offerAgain)
+	contains(t, "a month later", start(), offer)
 	x.Now = time.Time{}
 }
 

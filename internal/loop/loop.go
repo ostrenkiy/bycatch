@@ -244,6 +244,9 @@ type Result struct {
 	Proposed bool `json:"proposed,omitempty"`
 	Later    bool `json:"later,omitempty"`
 
+	// Quiet is the day until which nobody reminds the person of the item, after their "later" (faults.go).
+	Quiet string `json:"quiet_until,omitempty"`
+
 	// Joined is the older item that is the same, as it is now (same.go).
 	Joined *buffer.Item `json:"joined,omitempty"`
 
@@ -529,7 +532,7 @@ func (l *Loop) shape(ctx context.Context, it buffer.Item, a SendArgs, holder str
 
 // item is a buffer item as a home takes it.
 func (l *Loop) item(it buffer.Item, k rules.Kind, date time.Time) home.Item {
-	why := withoutAdvice(it.Why)
+	why := WithoutAdvice(it.Why)
 	if it.Answer != "" {
 		// An answered question carries its answer home with it.
 		why = strings.TrimSpace(why + "\nAnswer: " + it.Answer)

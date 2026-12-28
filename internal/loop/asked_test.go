@@ -65,8 +65,8 @@ func TestWithoutAdvice(t *testing.T) {
 		"Orders get lost":                "Orders get lost",
 		"":                               "",
 	} {
-		if got := withoutAdvice(why); got != want {
-			t.Errorf("withoutAdvice(%q) = %q, want %q", why, got, want)
+		if got := WithoutAdvice(why); got != want {
+			t.Errorf("WithoutAdvice(%q) = %q, want %q", why, got, want)
 		}
 	}
 }
@@ -76,6 +76,7 @@ func TestAdvice(t *testing.T) {
 		"Keep: orders get lost":          AdviceKeep,
 		"keep : orders get lost":         AdviceKeep,
 		"Leave out: a matter of taste":   AdviceDrop,
+		"Fault: customers pay twice":     AdviceFault,
 		"LEAVE  OUT: nobody has it yet":  AdviceDrop,
 		"Keep the v1 API: customers use": "",
 		"Orders get lost":                "",

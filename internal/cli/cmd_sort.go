@@ -35,6 +35,7 @@ func init() {
 			f.String("placed", "", "")
 			f.Bool("detail", false, "")
 			f.String("answer", "", "")
+			f.Bool("later", false, "")
 			f.Bool("undo", false, "")
 			f.Bool("dropped", false, "")
 			f.Bool("all", false, "")
@@ -50,19 +51,19 @@ func init() {
 }
 
 const sortHelp = `usage: {cmd} sort [B...] [--done|--drop|--send|--under X|--placed PATH|...]
-       {cmd} sort B... --yes|--no [--by NAME]
+       {cmd} sort B B... --yes|--no|--done|--drop|--send|--ask|--undo|--kind K
 Empties the buffer of leftovers where the repository has {rules}.
 Alone it lists them; B B, or --show B B, shows those in full. How one leaves:
   --done, --drop   its work is finished, not only noted; it is not worth it
   --proof TEXT     with --done: what shows it, a commit, a file or an address
-  --send           send it to the home of its kind, or say what to put there.
-                   Needs --owner; work needs --done-when as well
+  --send           send it home or say how; needs --owner, for work --done-when
   --ask            prepare it as --send does, and let a person say yes first
   --yes, --no      their word on what was prepared; an agent adds --by NAME
   --under X        a detail: a line under X (an address, 12, FILE, FILE#Heading)
   --same B         an older item is the same: that one gets all this one says
   --placed PATH    you put it there yourself: records where (--detail: a line)
   --answer TEXT    a person's answer to a question; an agent adds --owner NAME
+  --later          the person will answer later: no reminder for 30 days
   --undo           takes back a --done, --drop, --no or --placed, for 14 days
   --dropped, --all lists what was dropped, for --undo; the sleeping ones too
   --kind K         what the item is. Alone it only sets the kind
@@ -76,13 +77,19 @@ fix the kind until a turn lists it, 10 minutes at most.
 
 // sortWays are the flags that say how an item leaves the buffer; one of them at most.
 // The first, --show, only looks.
-var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "undo"}
+var sortWays = []string{"show", "done", "drop", "send", "ask", "yes", "no", "under", "same", "placed", "answer", "later", "undo"}
+
+// sortTakes are the flags that go with a way of leaving. --send and --ask take what they need, and
+// --yes and --no have a branch of their own.
+var sortTakes = map[string][]string{
+	"done": {"proof"}, "under": {"date"}, "placed": {"kind", "owner", "part-of", "done-when", "date"}, "answer": {"owner"},
+}
 
 func runSort(c *Context) error {
 	a := c.Args()
 	var id int64
 	var words []string // the items of a yes or a no
-	var ids []int64    // the items to show
+	var ids []int64    // the items a look or a way of leaving is about
 	if c.Bool("yes") || c.Bool("no") {
 		for a.More() {
 			words = append(words, a.take())
@@ -95,13 +102,12 @@ func runSort(c *Context) error {
 		}
 		id = n
 		ids = append(ids, n)
-		if !c.Has("kind") && !slices.ContainsFunc(sortWays[1:], c.Has) {
-			for a.More() { // only a look takes several
-				word := a.take()
-				n, err := buffer.ParseRef(word)
-				if err != nil {
-					c.Fail(sortNoID(word))
-				}
+		for a.More() {
+			word := a.take()
+			n, err := buffer.ParseRef(word)
+			if err != nil {
+				c.Fail(sortNoID(word))
+			} else if !slices.Contains(ids, n) {
 				ids = append(ids, n)
 			}
 		}
@@ -114,6 +120,14 @@ func runSort(c *Context) error {
 	}
 	if len(ways) > 1 {
 		c.Fail(usagef("%s are %d ways for an item to leave the buffer: give one", strings.Join(ways, " and "), len(ways)))
+	}
+	if len(ids) > 1 {
+		// What says something about one item can't be true of several.
+		for _, own := range []string{"under", "same", "placed", "answer", "done-when"} {
+			if c.Has(own) {
+				c.Fail(usagef("--%s is about one item: run it for each", own))
+			}
+		}
 	}
 	date := sortDate(c)
 	if err := c.Err(); err != nil {
@@ -214,95 +228,73 @@ func runSort(c *Context) error {
 		return nil
 	}
 
-	var res loop.Result
 	switch {
-	case c.Bool("show"): // the same as the id alone, in a form that a harness can allow by how it begins
-		if err := stray(); err != nil {
-			return err
-		}
-		return sortShow(c, l, ids)
-	case c.Bool("done"):
-		if err := stray("proof"); err != nil {
-			return err
-		}
-		if !c.Has("proof") {
-			res, err = l.Done(ctx, id)
-			break
-		}
-		if ref := buffer.Ref(id); ref == loopTally(c.cfg).Read().Proposal && l.Who.Kind != api.KindPerson {
-			return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and no work that something can solve", ref).
-				Hint("ask the person; %s", brand.Cmd("sort", ref))
-		}
-		if res, err = l.Solved(ctx, id, c.Str("proof")); err == nil && !res.Already && res.Item.Prepared && l.Who.Kind != api.KindPerson {
-			closedNoted(c, id)
-		}
-	case c.Bool("drop"):
-		if err := stray(); err != nil {
-			return err
-		}
-		res, err = l.Drop(ctx, id)
 	case c.Bool("send"), c.Bool("ask"):
 		if c.Has("by") {
 			return usagef("--by names who said yes or no to an item that was prepared").
 				Hint("prepare it first, then: %s", sayYes("ID"))
 		}
-		res, err = l.Send(ctx, id, send)
-	case c.Has("under"):
-		if err := stray("date"); err != nil {
+	case len(ways) == 1:
+		takes := sortTakes[strings.TrimPrefix(ways[0], "--")]
+		if c.Bool("detail") {
+			takes = nil
+		}
+		if err := stray(takes...); err != nil {
 			return err
 		}
-		res, err = l.Under(ctx, id, c.Str("under"), date)
-	case c.Has("same"):
-		if err := stray(); err != nil {
-			return err
-		}
-		older, bad := buffer.ParseRef(c.Str("same"))
-		if bad != nil {
-			return sortNoID(c.Str("same"))
-		}
-		for _, ref := range []string{buffer.Ref(id), buffer.Ref(older)} {
-			if ref == loopTally(c.cfg).Read().Proposal {
-				return api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and the same as nothing", ref).
-					Hint("ask the person; %s", brand.Cmd("sort", ref))
-			}
-		}
-		res, err = l.Same(ctx, id, older)
-	case c.Bool("detail"):
-		if err := stray(); err != nil {
-			return err
-		}
-		res, err = l.PlacedDetail(ctx, id, c.Str("placed"))
-	case c.Has("placed"):
-		if err := stray("kind", "owner", "part-of", "done-when", "date"); err != nil {
-			return err
-		}
-		res, err = l.Placed(ctx, id, c.Str("placed"), send)
-	case c.Has("answer"):
-		if err := stray("owner"); err != nil {
-			return err
-		}
-		res, err = l.Answer(ctx, id, answer, c.Str("owner"))
-	case c.Bool("undo"):
-		if err := stray(); err != nil {
-			return err
-		}
-		res, err = l.Undo(ctx, id)
 	case c.Has("kind"):
 		if err := stray("kind"); err != nil {
 			return err
 		}
-		res, err = l.SetKind(ctx, id, c.Str("kind"))
 	default:
 		if err := stray(); err != nil {
 			return err
 		}
+	}
+	if c.Bool("show") || len(ways) == 0 && !c.Has("kind") {
 		return sortShow(c, l, ids)
 	}
+	act := func(id int64) (loop.Result, error) {
+		switch {
+		case c.Bool("done"):
+			return sortDone(c, l, id)
+		case c.Bool("drop"):
+			return l.Drop(ctx, id)
+		case c.Bool("send"), c.Bool("ask"):
+			return l.Send(ctx, id, send)
+		case c.Has("under"):
+			return l.Under(ctx, id, c.Str("under"), date)
+		case c.Has("same"):
+			return sortSame(c, l, id)
+		case c.Bool("detail"):
+			return l.PlacedDetail(ctx, id, c.Str("placed"))
+		case c.Has("placed"):
+			return l.Placed(ctx, id, c.Str("placed"), send)
+		case c.Has("answer"):
+			return l.Answer(ctx, id, answer, c.Str("owner"))
+		case c.Bool("later"):
+			return l.Later(ctx, id)
+		case c.Bool("undo"):
+			return l.Undo(ctx, id)
+		}
+		return l.SetKind(ctx, id, c.Str("kind"))
+	}
+	text := func(res loop.Result) string {
+		return sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")) + sortDoneText(l, res) + sortChangeText(c, l, res)
+	}
+	one := func(id int64) (loop.Result, error) {
+		res, err := act(id)
+		if err == nil && !c.Bool("undo") {
+			sortTally(c, l, res)
+		}
+		return res, err
+	}
+	if len(ids) > 1 {
+		return sortEach(c, l, ids, one, text)
+	}
+	res, err := one(id)
 	if err != nil {
 		return err
-	}
-	if !c.Bool("undo") {
-		sortTally(c, l, res)
 	}
 	if c.JSON {
 		return c.PrintJSON(res)
@@ -314,8 +306,39 @@ func runSort(c *Context) error {
 		return api.Errorf(api.CodeConflict, "%s is not recorded yet, because this session had not read what its entry has to say", res.Item.Ref).
 			Hint("compare the entry with the text above and correct it, then record it again: %s", res.Handoff.Record)
 	}
-	c.printResult(l, res, sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo"))+sortDoneText(l, res)+sortChangeText(c, l, res))
+	c.printResult(l, res, text(res))
 	return nil
+}
+
+// sortDone takes an item out as done, on the word of the session or with what proves it.
+func sortDone(c *Context, l *loop.Loop, id int64) (loop.Result, error) {
+	if !c.Has("proof") {
+		return l.Done(c.Context(), id)
+	}
+	if ref := buffer.Ref(id); ref == loopTally(c.cfg).Read().Proposal && l.Who.Kind != api.KindPerson {
+		return loop.Result{}, api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and no work that something can solve", ref).
+			Hint("ask the person; %s", brand.Cmd("sort", ref))
+	}
+	res, err := l.Solved(c.Context(), id, c.Str("proof"))
+	if err == nil && !res.Already && res.Item.Prepared && l.Who.Kind != api.KindPerson {
+		closedNoted(c, id)
+	}
+	return res, err
+}
+
+// sortSame joins an item with an older one that is the same.
+func sortSame(c *Context, l *loop.Loop, id int64) (loop.Result, error) {
+	older, bad := buffer.ParseRef(c.Str("same"))
+	if bad != nil {
+		return loop.Result{}, sortNoID(c.Str("same"))
+	}
+	for _, ref := range []string{buffer.Ref(id), buffer.Ref(older)} {
+		if ref == loopTally(c.cfg).Read().Proposal {
+			return loop.Result{}, api.Errorf(api.CodeRefused, "%s is a clean-up that was prepared, and the same as nothing", ref).
+				Hint("ask the person; %s", brand.Cmd("sort", ref))
+		}
+	}
+	return l.Same(c.Context(), id, older)
 }
 
 // sortDate reads --date: a calendar day. Without the flag it is today.
@@ -340,6 +363,8 @@ func sortResultText(res loop.Result, answered, kindOnly, undone bool) string {
 		return it.Ref + " is in the buffer already\n"
 	case undone:
 		return "+ " + it.Ref + " is in the buffer again: " + title(it.Title) + "\n" + sortNext(res.Next)
+	case res.Quiet != "":
+		return "+ " + it.Ref + " goes on waiting, and nobody is reminded of it before " + res.Quiet + "\n"
 	case res.Joined != nil:
 		return "+ " + it.Ref + " is joined with " + res.Joined.Ref + ": " + title(res.Joined.Title) + "\n  " + res.Joined.Ref + " has all that " + it.Ref + " said, and counts as noted today. If you tell the person of it, say that it was noted before\n"
 	case res.Already:
