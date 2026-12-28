@@ -32,6 +32,7 @@ func TestStopIsSilentAfterATurnThatOnlyReadBycatch(t *testing.T) {
 	}
 	work := []string{asks, runs("go test ./..."), result, says}
 	for name, lines := range map[string][]string{
+		"no tool":               {asks, says},
 		"check":                 {asks, skill, result, loaded, runs("bycatch check"), result, says},
 		"check in a folder":     {asks, runs("cd /a/b && bycatch check 2>&1 | head -40"), result, says},
 		"check after some work": append(work[:len(work):len(work)], asks, runs("bycatch check --report"), result, says),
@@ -41,7 +42,6 @@ func TestStopIsSilentAfterATurnThatOnlyReadBycatch(t *testing.T) {
 		}
 	}
 	for _, lines := range [][]string{
-		{asks, says},
 		{asks, reads, result, says},
 		{asks, runs("bycatch check"), result, reads, result, says},
 		{asks, runs("bycatch check; rm -r build"), result, says},

@@ -61,8 +61,12 @@ func leftCommands() string {
 // leftTidy names the way in for a person's own request to tidy. An agent that was asked to clean up a
 // backlog had the skill in its list, did not open it, and worked without the guide
 // (docs/decisions/2026-12-26-the-brief-names-the-way-to-tidy.md).
+//
+// The same for what comes first: some agents answered from the titles alone, in a few seconds, and missed what
+// mattered most (docs/decisions/2026-12-28-a-short-question-gets-one-answer.md).
 func leftTidy() string {
-	return "Asked to clean up a backlog or anything else the project keeps, run " + brand.Cmd("groom") + " first: it says how."
+	return "Asked what comes first, run " + brand.Cmd("prime", "--overview") + " before you answer: titles alone mislead. " +
+		"Asked to clean up a backlog or the like, run " + brand.Cmd("groom") + " first."
 }
 
 // leftNotice says what is worth a note, before the work begins. Without it a session learns that
@@ -73,7 +77,7 @@ func leftTidy() string {
 // faster than they emptied it, and left a finished task in it
 // (docs/decisions/2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md). It has to hear the aim too, and
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
-const leftNotice = "Keep the project's task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
+const leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later and what they decide. " +
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit by it: a wrong result, lost data, someone who sees what they should not. " +
 	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "A small fault in a file that you change anyway you repair at once, unless the person limited the work. " +
 	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
@@ -122,6 +126,10 @@ var leftLook = "When your work is done, and before the message that ends it, run
 // (hook_hand.go). A command that every session ran at its end made some write the same answer twice: after
 // a command an agent writes again.
 const leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes."
+
+// leftAlone is for Codex. Its rules let a command of Bycatch out of the sandbox only where it stands alone.
+// Agents opened the skill and ran one in the same line, and it failed and had to run again.
+var leftAlone = "Join no " + brand.Name + " command with another: the sandbox stops it."
 
 // leftNear has a session check old tasks before its work, so that no command of its own stands between the
 // work and the answer.
