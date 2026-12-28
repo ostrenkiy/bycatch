@@ -32,6 +32,7 @@ func TestStopIsSilentAfterATurnThatOnlyReadBycatch(t *testing.T) {
 	}
 	work := []string{asks, runs("go test ./..."), result, says}
 	for name, lines := range map[string][]string{
+		"no tool":               {asks, says},
 		"check":                 {asks, skill, result, loaded, runs("bycatch check"), result, says},
 		"check in a folder":     {asks, runs("cd /a/b && bycatch check 2>&1 | head -40"), result, says},
 		"check after some work": append(work[:len(work):len(work)], asks, runs("bycatch check --report"), result, says),
@@ -41,7 +42,6 @@ func TestStopIsSilentAfterATurnThatOnlyReadBycatch(t *testing.T) {
 		}
 	}
 	for _, lines := range [][]string{
-		{asks, says},
 		{asks, reads, result, says},
 		{asks, runs("bycatch check"), result, reads, result, says},
 		{asks, runs("bycatch check; rm -r build"), result, says},
@@ -188,6 +188,12 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 	}
 	runs := func(command string) string { return uses("Bash", map[string]any{"command": command}) }
 	codexAsks := readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "user_message", "message": "yes to 1, drop 2"}})
+	// Newer versions write down what ran, and the JavaScript before it can hold the command in a variable.
+	inVariable := `{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"for (const cmd of list) { await tools.exec_command({cmd}); }"}}`
+	ran := func(command string) string {
+		return readFixHookJSON(t, map[string]any{"type": "event_msg", "payload": map[string]any{"type": "item_completed",
+			"item": map[string]any{"type": "CommandExecution", "command": []string{"/bin/bash", "-lc", command}}}})
+	}
 	codex := func(command string) string {
 		return readFixHookJSON(t, map[string]any{"type": "response_item", "payload": map[string]any{"type": "function_call", "name": "exec_command",
 			"arguments": readFixHookJSON(t, map[string]any{"cmd": command})}})
@@ -214,6 +220,7 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		"answered in the middle": {asks, reads, result, yes, result, says},
 		"and committed":          {asks, yes, result, runs(`git add docs/tasks && git commit -m "Add a task"`), result, says},
 		"in Codex":               {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("bycatch sort B-2 --no --by Ana"), says},
+		"in a variable in Codex": {codexAsks, inVariable, ran("bycatch sort B-1 --yes --by Ana"), ran("bycatch sort B-2 --no --by Ana"), says},
 		"looked round in Codex":  {codexAsks, codex("git status --short; ls docs/tasks; cat docs/tasks/*"), codex("bycatch sort B-1 --yes --by Ana"), codex("rg -n invoice docs"), says},
 		"filed in Codex with a connector": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"),
 			`{"type":"response_item","payload":{"type":"function_call","name":"create_issue","arguments":"{\"title\":\"x\"}"}}`, codex("bycatch sort B-1 --placed https://example.com/1 --owner Ana"), says},
@@ -240,6 +247,9 @@ func TestStopIsSilentAfterAnAnswerToTheList(t *testing.T) {
 		"wrote a file in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("echo x > cart.py"), says},
 		"a helper in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"),
 			`{"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","arguments":"{}"}}`, says},
+		"ran tests in a variable in Codex": {codexAsks, inVariable, ran("bycatch sort B-1 --yes --by Ana"), ran("go test ./..."), says},
+		"a helper beside a command in Codex": {codexAsks, `{"type":"response_item","payload":{"type":"custom_tool_call","name":"exec","input":"await tools.spawn_agent({}); await tools.exec_command({cmd: \"bycatch sort B-1 --yes --by Ana\"});"}}`,
+			ran("bycatch sort B-1 --yes --by Ana"), says},
 		"ran tests in Codex": {codexAsks, codex("bycatch sort B-1 --yes --by Ana"), codex("cat cart.py; go test ./..."), says},
 	} {
 		if q := turn(sortCLI(t), lines...); !strings.HasPrefix(q, toldStart) {

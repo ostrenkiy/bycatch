@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -103,6 +102,7 @@ func eachStep(file string, began func(said string), did func(toolStep)) bool {
 			return false
 		}
 	}
+	codex := codexSteps{did: did}
 	lines := bufio.NewScanner(f)
 	lines.Buffer(nil, cleanupTail+1)
 	for lines.Scan() {
@@ -135,13 +135,13 @@ func eachStep(file string, began func(said string), did func(toolStep)) bool {
 		case "event_msg", "response_item":
 			asks, said, steps := codexLine(line.Payload)
 			if asks {
+				codex.over()
 				began(said)
 			}
-			for _, s := range steps {
-				did(toolStep{command: s.command, edits: s.edits, shell: s.command != "", powershell: runtime.GOOS == "windows", helper: s.helper})
-			}
+			codex.take(steps)
 		}
 	}
+	codex.over()
 	return lines.Err() == nil
 }
 

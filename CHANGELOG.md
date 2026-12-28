@@ -51,8 +51,8 @@ Before you update:
   decision: your agent corrects the old one, keeps its text below, and tells you.
 - **You are asked once.** A question that waited for you could come up in chat after chat, even after you had said "do as you think best". Now your agent asks it again only if its work
   depends on your answer. What you leave to it, it decides, tells you in one line and closes. It still asks about anything that can't be undone, costs money or reaches other people.
-- **What waits, and a clean-up, are offered once.** A chat says once that notes wait for you and what they are about. That comes back when something new waits, at most once a week, or after 30 days. That
-  you can say "clean up" one chat tells you, and then all of them keep quiet about it for 30 days. "What waits for me?" and "clean up" work at any time.
+- **What waits, and a clean-up, are offered once.** A chat says once that notes wait for you and what they are about. That comes back when something new waits, at most once a week, or after 30 days, and
+  what you put off with "later" is left out of it for 30 days. That you can say "clean up" one chat tells you, and then all of them keep quiet about it for 30 days. "What waits for me?" and "clean up" work at any time.
 - **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its own number. The message says which numbers
   "all" leaves out.
 - **You get one answer, and all of it.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in
@@ -87,7 +87,9 @@ Before you update:
   name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 - **`bycatch sort` takes several notes.** `bycatch sort B-1 B-2 --send --owner NAME` and the same with `--done`, `--drop`, `--ask`, `--undo` and `--kind` no longer end with an error. Each note
   gets its own line.
-- **In Codex too, a question about your notes is answered once.** Bycatch did not recognize your message in the records that newer versions of Codex write.
+- **A short question gets one answer, in Codex too.** Asked "What comes first?", the agent could answer and then say the same again in other words. Now it answers once, and looks at the reasons
+  behind your notes first. If you say more than a question, such as a wish or a decision, it still makes sure that this is noted.
+- **The first command in Codex no longer fails in the sandbox.** Codex joined a command of Bycatch with another one, and then it could not reach the inbox. Now it hears to run each alone.
 - **What you keep from a look back is noted in Codex on Windows too.** Codex there held the command back because of the bare date in it. The date and the id now stand in quotes, and where
   Codex holds a command back for its spelling, Bycatch tells your agent how to write it.
 - **`bycatch check` accepts that you left an agent out.** After `bycatch setup --only claude` it called Codex a problem, and the other way round. It now says "not set up" and still that
