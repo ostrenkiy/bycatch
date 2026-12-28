@@ -1426,6 +1426,8 @@ no. `--ask` does the same for one item, whatever the file says.
 - **The brief, the list and the `stop` hook** keep such items apart from the unsorted ones and from the
   questions; in JSON they are `proposed`. The hook says before the sort that a send only prepares, and
   names what was prepared once, to be put to the person.
+- **A clear fault follows the setting, wherever it is found** (issue 417). With `ask_first` for tasks it waits and the person is
+  reminded. Without it the session files it, in the middle of the work and from the look back (`toldFault`), and says so.
 - **A detail is not asked about** (`--under`): it is one line and gets no entry of its own.
 - **Limits.** Bycatch cannot check that the person said it, as with an answer to a question. The setting lies in
   a file of the repository that a session could edit; what waits already goes on waiting then. And the yes

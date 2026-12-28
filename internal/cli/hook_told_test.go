@@ -291,3 +291,23 @@ func TestASessionThatLookedBackIsNotAsked(t *testing.T) {
 		t.Error("another session is not asked")
 	}
 }
+
+// A fault that hits a user does not stand in a waiting note alone, unless the person says yes first or
+// nobody has chosen yet where tasks go.
+func TestToldSendsAClearFault(t *testing.T) {
+	task := rules.Kind{Name: "job", Needs: []string{rules.NeedDoneWhen}, Home: rules.HomeAgent}
+	send := brand.Cmd("sort", "ID", "--send", "--kind", "job")
+	for name, change := range map[string]func(*rules.Kind){
+		"":                  func(*rules.Kind) {},
+		"asks first":        func(k *rules.Kind) { k.AskFirst = true },
+		"nobody has chosen": func(k *rules.Kind) { k.Home = rules.HomeUndecided },
+		"stays":             func(k *rules.Kind) { k.Home = rules.HomeBuffer },
+		"no task":           func(k *rules.Kind) { k.Needs = nil },
+	} {
+		k := task
+		change(&k)
+		if got := strings.Contains(toldText(&rules.Rules{Kinds: []rules.Kind{k}}), send); got != (name == "") {
+			t.Errorf("%q: the send is named: %v", name, got)
+		}
+	}
+}
