@@ -8,7 +8,6 @@ its notes from here: the section has to be there before the version is tagged.
 **"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
 If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
 
-
 **You get one answer, and all of it.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in the first. In Claude Code the question now comes while the agent works,
 so it notes what would be lost first and answers once. Where it did answer already, it sends all of it again.
 
