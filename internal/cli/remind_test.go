@@ -98,3 +98,9 @@ func TestNoReminderRightAfterMidnight(t *testing.T) {
 	}
 	contains(t, "the next morning", start(testNow.Add(10*time.Hour), "morning"), remindStart)
 }
+
+// An agent tried to close the file of a task as if it were a note (issue 409).
+func TestSortSaysHowATaskInAFileIsClosed(t *testing.T) {
+	x := sortCLI(t)
+	sortFails(t, x, 2, "change it yourself, as this project closes others", "sort", "--done", "todo/00.md", "--proof", "docs/decisions/5.md")
+}
