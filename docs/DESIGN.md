@@ -1508,6 +1508,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   the same line. `prime --mine --told` then says how to look back. A session that ran this command by itself has been asked: the
   command writes that down on this machine, and the hook stays silent. The notes that the command listed count as asked about too,
   with `--told` and without it, but for `--json` and for a person. A note that comes after it is asked about.
+  In Claude Code it also asks for the answer, once, where the last message only says that it is coming (`internal/cli/hook_ending.go`, issue 419).
 - **`session-end`** writes the record of the session where a buffer exists. It asks nothing: a closing session can no longer act.
 
 With `--json`, `prime`, `session-start` and `session-end` print one key, `leftovers`,
