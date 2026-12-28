@@ -52,6 +52,9 @@ func TestALongSessionIsReminded(t *testing.T) {
 		}
 		return fileHook(t, x, session, "Bash", map[string]any{"command": "go test"}, fields)
 	}
+	if got := after("s-1", 1000, nil); got != handText {
+		t.Errorf("the first tool: %s", got)
+	}
 	if got := after("s-1", remindEvery-1, nil); got != "" {
 		t.Errorf("a short session: %s", got)
 	}
