@@ -33,7 +33,7 @@ func TestLoopEachLeftoverHasItsWeight(t *testing.T) {
 	status := loopNote(t, a, "All tests pass")
 
 	asked := loopStop(t, a, "sess-a", false)
-	for _, want := range []string{"by its weight", "--under PLACE", "Name in your reply what you dropped"} {
+	for _, want := range []string{"by its weight", "--under PLACE", "names what you dropped"} {
 		if !strings.Contains(asked, want) {
 			t.Errorf("the end of the turn does not say %q:\n%s", want, asked)
 		}

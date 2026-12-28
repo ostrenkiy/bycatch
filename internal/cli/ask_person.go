@@ -40,7 +40,7 @@ func askPerson(yes, answer bool) string {
 - After the work itself, at the end of your reply. Not in the middle of a task, and once: not again in a session where they passed over it.
 - The list ends the reply. Ask nothing below it, such as whether to start on something now: one "yes" would answer both. Another question is a number in the list. Only the offer to clean up a backlog is none: it is a line above the list that asks nothing, such as: say "clean up" and I suggest what can go.
 - They answer in their own words, such as "yes to 1 and 3, drop 2". Their numbers are the ones of your list. Take them at their word, ask back only where two readings lead to different things, and leave alone what they do not mention. %[5]s
-- Then do it all, and say in a line what became of each, with its address.
+- Then do it all, and say in one line for all of them what became of them.
 `, buffer.Ref(4), buffer.Ref(7), askPersonMost, waitMark, leftToYou)
 	var pass []string
 	if yes {

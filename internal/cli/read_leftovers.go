@@ -80,7 +80,7 @@ func leftTidy() string {
 const leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later (a task, not an idea) and what they decide. " +
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit: a wrong result, lost data, someone who sees what they should not. " +
 	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "Repair at once a small fault in a file you change anyway, unless the person limited the work. " +
-	"Anything else you say once in your last message and note nowhere, a question too, unless work waits for the answer. Leave out what is listed already. " + leftFinished + leftMemory
+	"Anything else gets no note, nor does a question unless work waits for the answer, nor what is listed already. " + leftFinished + leftMemory
 
 // leftDecisions sends a session to what was decided before it does something else. The inbox put
 // decisions into their place and named it to nobody, so the next agent proposed what the person had
@@ -96,10 +96,10 @@ func leftDecisions(place string) string {
 // leftReplaced keeps a decision from being followed after the person has changed their mind. A line that
 // sends sessions to the decisions gives an outdated one more weight too.
 const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, its title says it too, and the old text stays below. The file keeps its name. " +
-	"Change no other decision, and name in your last message the one you changed."
+	"Change no other decision."
 
 // leftMost is where agents stop filling the list. What the person asked for never counts.
-const leftMost = "At most 6 open tasks may be finds of agents. With 6, say a new one first in your last message instead, unless a finished or doubled one has gone. "
+const leftMost = "At most 6 open tasks may be finds of agents. With 6, only say a new one, unless a finished or doubled one has gone. "
 
 // leftFinished has a session take a task out of the list instead of noting that it can go. The owner
 // chose on 2026-12-27 that this needs no question, because a closed task can be opened again. An agent
@@ -107,7 +107,7 @@ const leftMost = "At most 6 open tasks may be finds of agents. With 6, say a new
 // Where a task is a file or a line, agents close it by deleting it, so one that Git has not got yet stays
 // (docs/decisions/2026-12-27-an-uncommitted-task-is-never-deleted.md).
 const leftFinished = "Close a task in the list without asking if the code proves it finished, if it is there twice, if the person has decided against it, or if the project's own documents rule it out. " +
-	"Lose nothing in it that still holds, and tell the person. Do not delete one that is not committed to Git: mark it closed there. "
+	"Lose nothing in it that still holds. Do not delete one that is not committed to Git: mark it closed there. "
 
 // leftMemory parts the memory that some agents have from the inbox (issue 105). They put a wish or a
 // decision into the first and noted nothing, and no other computer, person or agent saw it.
@@ -122,10 +122,16 @@ const leftMemory = "If you have a memory of your own, note what the person says 
 var leftLook = "When your work is done, and before the message that ends it, run " + brand.Cmd("prime", "--mine", "--told") + " once and do what it says. " +
 	"Answer only after that, or they read it twice. A short answer needs none of this."
 
+// leftLine is all that a last message may carry beside the answer. Nine places each asked for a line of their
+// own there, and the person read one more line for each in nearly every chat
+// (docs/decisions/2026-12-28-one-line-beside-the-answer.md). So no other text of the brief asks for one.
+// In Codex it comes with the look back (lastMessage), which leftLook asks for.
+const leftLine = "below it at most one line on what you closed, decided or changed for them, by title. Only a fault that hits somebody or a question that needs them gets another. Leave out the rest."
+
 // leftAnswer is for Claude Code, where the question of the look back comes beside the first tool
 // (hook_hand.go). A command that every session ran at its end made some write the same answer twice: after
 // a command an agent writes again.
-const leftAnswer = "When your work is done, answer once: one message with everything the person asked for, and no second one about the notes."
+const leftAnswer = "When your work is done, send one message: everything the person asked for, and " + leftLine
 
 // leftAlone is for Codex. Its rules let a command of Bycatch out of the sandbox only where it stands alone.
 // Agents opened the skill and ran one in the same line, and it failed and had to run again.
@@ -138,7 +144,7 @@ var leftNear = "If your task will change the project, run " + brand.Cmd("prime",
 // leftFollow lets a note about how the person wants something steer the work it is about. Agents saw
 // such a wish, built the thing the other way, and asked only afterwards
 // (docs/decisions/2026-12-26-a-wish-stays-in-view-until-its-branch-is-merged.md).
-const leftFollow = "If one of them says how the person wants what you are asked to build or change, follow it without asking, and say in your reply that you did. " +
+const leftFollow = "If one of them says how the person wants what you are asked to build or change, follow it without asking, and say so below the answer. " +
 	"Work beyond your task still needs their yes."
 
 // leftOnce keeps a session from asking what others have asked before it. A person who had said nothing, or
@@ -148,7 +154,7 @@ const leftOnce = "What waits for a person was put to them when it came up. Ask i
 
 // leftToYou is what a session does with a question that the person hands back. The yes before a task or
 // an idea is filed stays with the person.
-const leftToYou = "If they leave a question to you, as with \"do as you think best\", decide it, say so in one line and close the note. " +
+const leftToYou = "If they leave a question to you, as with \"do as you think best\", decide it and close the note. " +
 	"Still ask about what can't be undone, costs money or reaches other people. It is no yes to an item that is prepared for one."
 
 // leftElsewhere lists the rules and the like that are on another branch only, with their reasons

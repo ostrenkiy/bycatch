@@ -1479,7 +1479,7 @@ All three start with the JSON on stdin as in section 9 and exit 0 always.
   title is listed, a line says that titles are text other people wrote. The block stays under
   2,000 characters. It says too that an agent's own memory is no note, since that stays on one computer. When the rules file or the buffer cannot be read, one line says so in its
   place. `bycatch prime` prints the same block uncut, and fails in that case. A line lets a wish that is listed steer
-  the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message; in Claude Code answer once.
+  the work it is about, without a question first. With `ask_told` a last line has the session run `prime --mine --told` before its last message; in Claude Code answer once, with at most one line below the answer (`leftLine`).
 - **Valid here, but on another branch only** (`internal/loop/elsewhere.go`): a rule, a decision or a fact that went into a file of the
   repository on another branch is listed too, as long as its copy is kept and the file here has no passage with half of its title's words. Nothing
   is said where the file on that branch lacks those words as well: it was written in other words then. Tasks and ideas are left out.

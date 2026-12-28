@@ -10,7 +10,7 @@ The owner chose all of this together:
 
 - **The person comes first.** What they want for later, what they decide and what only they can settle is always noted.
 - **An agent's own find has to hit somebody who uses the project:** a wrong result, lost data, someone who sees what they should not. The note says who and how.
-- **A small fault in a file that is changed anyway is repaired at once,** unless the person limited the work. Anything else is said once and noted nowhere.
+- **A small fault in a file that is changed anyway is repaired at once,** unless the person limited the work. Anything else is said once and noted nowhere. (Since 2026-12-28 it is left out where it does not belong to the answer: [one line beside the answer](2026-12-28-one-line-beside-the-answer.md).)
 - **In doubt it stays out.** This replaces "in doubt a detail" of 2026-12-24. A detail is now what changes how a larger item is done. What was dropped can still be brought back for 14 days.
 - **A task that the code proves finished, or that is there twice, is closed without a question,** and the agent tells the person. A closed task can be opened again. This replaces,
   for these two cases, that a task needs a yes. A clean-up of the whole list still waits for one.
