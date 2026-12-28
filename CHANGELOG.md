@@ -22,6 +22,7 @@ Now the section says that it does not apply there. Run `bycatch init` once more 
 
 **Finished tasks leave the list, with one yes.** An agent could read a task that was long done and leave it there. Now the first session that changes something looks through your old tasks once, beside your decisions, and finds those that the project shows to be finished, that are there twice, or that you decided against.
 That session takes some minutes longer. It tells you in a few lines how many can go and why. One "yes" closes them, and until then nothing changes. Then it is quiet, until ten new tasks have grown old. From then on your agent closes such tasks by itself, tells you which, and "bring back" opens them again.
+This works for tasks in files. With more than 100 of them it takes several sessions, and each asks once. In a tool such as Linear your agent looks up only a few tasks near its work, as before, and closes what is proven.
 A task that asks for several things counts as finished only when each of them is shown to be done.
 
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
