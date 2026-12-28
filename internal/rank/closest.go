@@ -89,6 +89,23 @@ func (c *Closest) To(t Text, self, most int) []int {
 	return out[:min(len(out), most)]
 }
 
+// Twin returns the entry closest to entry i, which holds t, among those that ok lets through. share says how
+// much of what i says the other one says too, from 0 to about 1, so that entries of any length can be held
+// against each other. It is -1 and 0 where no entry shares a word.
+func (c *Closest) Twin(i int, t Text, ok func(int) bool) (twin int, share float64) {
+	score := c.score(t, -1)
+	twin = -1
+	for j, s := range score {
+		if j != i && ok(j) && (twin < 0 || s > score[twin] || s == score[twin] && j < twin) {
+			twin = j
+		}
+	}
+	if twin < 0 || score[i] == 0 {
+		return -1, 0
+	}
+	return twin, score[twin] / score[i]
+}
+
 // score says how close each entry is to t, for those that share a word with it. self is left out.
 func (c *Closest) score(t Text, self int) map[int]float64 {
 	asked := map[string]float64{}

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"strings"
@@ -206,6 +207,17 @@ func (k Kind) Spot() string {
 		return ""
 	}
 	return k.Set[a.Settings[0].Key]
+}
+
+// In is the kind with another place in the same home, such as a folder below its own.
+func (k Kind) In(place string) Kind {
+	a := k.Adapter()
+	if a == nil || len(a.Settings) == 0 {
+		return k
+	}
+	k.Set = maps.Clone(k.Set)
+	k.Set[a.Settings[0].Key] = place
+	return k
 }
 
 // with is a kind without a home with the one that was chosen for it.

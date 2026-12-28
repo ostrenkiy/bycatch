@@ -114,3 +114,18 @@ func TestOldTasksElsewhere(t *testing.T) {
 		t.Errorf("no place is chosen:\n%s", out)
 	}
 }
+
+// A task that looks ruled out, done before or doubled comes up before its turn, with what it looks like.
+func TestOldTasksThatLookOverComeFirst(t *testing.T) {
+	x := oldTaskCLI(t, 9)
+	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[kinds.decision]\nhome = \"markdown\"\npath = \"docs/choices/\"\n")
+	writeIn(t, x, "docs/choices/fax.md", "# Orders by fax are over\n\nNobody has a fax machine.\n")
+	writeIn(t, x, "todo/fax.md", "# Orders by fax\n\nPrint a sheet for the fax machine.\n")
+	writeIn(t, x, "todo/closed/lamp.md", "# The hall is dark\n\nNobody finds the switch of the lamp.\n")
+	writeIn(t, x, "todo/dark.md", "# A lamp for the dark hall\n\nI looked for the switch again.\n")
+	out := sortOK(t, x, "prime", "--near", "wall 03")
+	if got := oldTaskFiles(out); len(got) < 4 || got[0] != "todo/03.md" || !strings.Contains(out, "todo/fax.md") || !strings.Contains(out, "todo/dark.md") {
+		t.Errorf("want the nearest first, and then what looks over:\n%s", out)
+	}
+	contains(t, "the hint", out, `worded like "Orders by fax are over"  docs/choices/fax.md`, `worded like "The hall is dark"  todo/closed/lamp.md`, "be other work")
+}
