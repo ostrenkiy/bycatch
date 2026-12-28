@@ -14,6 +14,7 @@ import (
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/loop"
 	"github.com/ostrenkiy/bycatch/internal/project"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 // leftHookInput is a hook's JSON for the test's own session and directory.
@@ -234,7 +235,7 @@ The person asked for it or decided it, or somebody who uses the project is hit, 
   Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
   A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and say it first in your reply.
 A detail that changes how a larger item is done: ` + sort + ` --under PLACE puts one line under that item (an address, or a document)
-Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped.
+Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped, and each find of yours that went onto the list.
 What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
@@ -461,7 +462,7 @@ func TestALongPathCutsNoCommand(t *testing.T) {
 // Whoever changes one of the texts that say what is worth a note changes the others too: asked for
 // more in one place and for less in another, an agent notes more.
 func TestTextsAskForTheSameNotes(t *testing.T) {
-	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText()} {
+	for name, text := range map[string]string{"the brief": leftNotice, "the reminder": remindText, "the look back": toldText(&rules.Rules{})} {
 		if !strings.Contains(text, "hits somebody who uses the project") && !strings.Contains(text, "somebody who uses the project is hit") {
 			t.Errorf("%s does not say that a find has to hit a user:\n%s", name, text)
 		}
@@ -475,7 +476,7 @@ func TestTextsAskForTheSameNotes(t *testing.T) {
 			t.Errorf("the brief does not say %q", part)
 		}
 	}
-	if !strings.Contains(toldText(), "decided against you close") {
+	if !strings.Contains(toldText(&rules.Rules{}), "decided against you close") {
 		t.Error("the look back asks about a task that the person has decided against")
 	}
 }

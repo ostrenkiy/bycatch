@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
+If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
+
 **You get the answer, not only the news that it is coming.** Now and then a chat in Claude Code ended on "I'm writing up the result now", and the result never came. Bycatch sees such an ending and has the agent write the answer.
 It works for messages in English.
 
