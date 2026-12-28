@@ -41,6 +41,17 @@ and asks where it should work: only in projects you pick, and silent in all othe
 It reads your chats of the last 30 days about one project, checks what it finds against the code, and shows at most ten things that
 came up and were never done. You say which to keep. Nothing is read before you choose the project.
 
+## Four sentences
+
+Say them to your agent, in your own words. There is no command to learn.
+
+| You say | What happens |
+| --- | --- |
+| **For later: let people pay by invoice** | It is noted with your reason. With your yes it goes to where you keep your tasks. |
+| **What now?** | Your agent says what waits for you, and what comes first. |
+| **Look back at my chats** | It finds what came up in the last 30 days and was never done. You say what to keep. |
+| **Clean up my list** | It proposes what can go. Only what gets your yes happens. |
+
 ## What it looks like
 
 While it works, the agent notes what it will not finish:
@@ -130,8 +141,7 @@ Every item has a kind, and every kind has a **home** that a person chose:
 
 Your agent asks where when the first one comes up, for this project or for all of yours. `bycatch setup --tasks HOME`
 says it before. `bycatch init` asks it for one repository and writes the answer into files that a team
-shares; it also looks at what the project uses already (its Git remote, its files of decisions, the connectors
-named in its settings) and advises a home for each kind. Nothing is chosen silently. A home is one of these:
+shares. Until you have answered, notes wait in the inbox. A home is one of these:
 
 - **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
   `--tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and
@@ -143,8 +153,7 @@ named in its settings) and advises a home for each kind. Nothing is chosen silen
 agent prepares such items and asks you. You answer in the chat, for one or for all of them, and only what got your yes
 is filed. In a repository with files of its own, `bycatch init --ask-first task,idea` switches this on.
 
-`--home KIND=HOME` chooses for one kind. What makes a home fit is in
-[docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).
+`--home KIND=HOME` chooses for one kind.
 
 ## Install
 
