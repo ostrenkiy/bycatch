@@ -306,8 +306,11 @@ func TestToldSendsAClearFault(t *testing.T) {
 	} {
 		k := task
 		change(&k)
-		if got := strings.Contains(toldText(&rules.Rules{Kinds: []rules.Kind{k}}), send); got != (name == "") {
-			t.Errorf("%q: the send is named: %v", name, got)
+		text := toldText(&rules.Rules{Kinds: []rules.Kind{k}})
+		for _, part := range []string{send, "work that the person asked for themselves", "A fault that you doubt you say once"} {
+			if got := strings.Contains(text, part); got != (name == "") {
+				t.Errorf("%q: %q is there: %v", name, part, got)
+			}
 		}
 	}
 }

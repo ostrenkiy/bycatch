@@ -471,7 +471,7 @@ func TestTextsAskForTheSameNotes(t *testing.T) {
 		}
 	}
 	// Told to close only what is finished, an agent asks about what the person has decided already.
-	for _, part := range []string{"list short", "Close a task", "decided against it", "At most 6", "not committed to Git"} {
+	for _, part := range []string{"list short", "Close a task", "decided against it", "At most 6", "not committed to Git", "Ask only what blocks", "can't be undone"} {
 		if !strings.Contains(leftNotice, part) {
 			t.Errorf("the brief does not say %q", part)
 		}

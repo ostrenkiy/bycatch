@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**Fewer questions.** If you don't ask to be asked first, nothing that an agent merely doubts waits for you any more: it says it once. What you asked for yourself goes onto the list without a second yes.
+And an agent asks only what blocks its work and only you can answer. Ideas still wait for your yes.
+
 **"Ask me first" decides about faults, wherever they are found.** An agent that found a clear fault during its work put it onto your task list, but one that saw it when it looked back at the end asked you. Now one setting decides.
 If you want to be asked first, every such fault waits for you and you are reminded. If not, it goes onto the list and the agent tells you.
 

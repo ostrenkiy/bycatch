@@ -150,17 +150,20 @@ func toldText(r *rules.Rules) string {
 		"or if another item makes it needless. If everything says fault or keep, the advice is worth nothing.\n"
 }
 
-// toldFault sends a clear fault to the list where nobody asked to say yes first, as an agent does that notes
-// it in the middle of its work (docs/decisions/2026-12-28-the-setting-decides-about-a-fault.md). It is empty
-// where the person says yes first, and where nobody has chosen a list yet: there it waits, and they are
-// reminded.
+// toldFault sends what needs no yes to the list where nobody asked to say yes first, as an agent does that
+// notes it in the middle of its work: what the person asked for themselves, and a clear fault
+// (docs/decisions/2026-12-28-the-setting-decides-about-a-fault.md). A doubtful one is said and not kept,
+// because one that waits comes up in chat after chat
+// (docs/decisions/2026-12-28-nothing-in-doubt-waits.md). It is empty where the person says yes first, and
+// where nobody has chosen a list yet: there it waits, and they are reminded.
 func toldFault(r *rules.Rules) string {
 	for _, k := range r.Kinds {
 		if !k.NeedsDoneWhen() || k.AskFirst || k.Home == rules.HomeUndecided || k.Home == rules.HomeBuffer {
 			continue
 		}
-		return "Only a fault that clearly hits somebody who uses the project goes onto the task list without a yes, unless it is there or 6 finds of agents are open: " +
-			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". Say in your reply who is hit and that it is on the list. If you doubt it, it waits.\n"
+		return "Two things go onto the task list without a yes, unless they are there: work that the person asked for themselves, and a fault that clearly hits somebody who uses the project, as long as fewer than 6 finds of agents are open. " +
+			"For these run " + brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + " instead, and say in your reply that it is on the list, and of a fault who is hit. " +
+			"A fault that you doubt you say once in your reply and note nowhere.\n"
 	}
 	return ""
 }
