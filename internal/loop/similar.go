@@ -2,7 +2,6 @@ package loop
 
 import (
 	"context"
-	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/buffer"
 	"github.com/ostrenkiy/bycatch/internal/home"
@@ -30,8 +29,7 @@ const (
 // entry is an entry with what is written under its title, where the home tells it.
 type entry struct {
 	home.Entry
-	text    string
-	created time.Time // zero where the home does not know
+	text string
 }
 
 // Similar looks for the entries closest to an item, in the home of its kind, or in all of them while
@@ -81,17 +79,17 @@ func entriesOf(ctx context.Context, h home.Home, r home.Reader) ([]entry, error)
 	if err != nil {
 		return nil, err
 	}
-	texts := map[home.Pointer]home.Told{}
+	texts := map[home.Pointer]string{}
 	if t, ok := h.(home.Teller); ok {
 		if told, _, err := t.Tell(ctx); err == nil {
 			for _, e := range told {
-				texts[e.Pointer] = e
+				texts[e.Pointer] = e.Text
 			}
 		}
 	}
 	out := make([]entry, len(list))
 	for i, e := range list {
-		out[i] = entry{e, texts[e.Pointer].Text, texts[e.Pointer].Created}
+		out[i] = entry{e, texts[e.Pointer]}
 	}
 	return out, nil
 }
