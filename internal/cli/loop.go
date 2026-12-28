@@ -112,11 +112,6 @@ func loopReminded(cfg *project.Config) loop.Asked {
 	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "reminded.log")}
 }
 
-// loopOldTasks is the list of the old tasks that sessions on this machine were given to check.
-func loopOldTasks(cfg *project.Config) loop.Asked {
-	return loop.Asked{File: filepath.Join(project.StoreDir(cfg.DataDir, cfg.Project), "old-tasks.log")}
-}
-
 // loopHanded remembers when a session got the question about what would be lost, and how large its record was
 // then (hook_hand.go).
 func loopHanded(cfg *project.Config) loop.Asked {
