@@ -10,6 +10,8 @@ Decided by ostrenkiy on 2026-12-28, for everybody who uses Bycatch:
 - **The first time a list is looked through, nothing is closed before the person says yes.** They may have Bycatch for a day, and many tasks can go at once. One note keeps the list until they answer, and one yes closes them. Of a list with more than 100 tasks, all looks of the first round ask, so 400 tasks mean up to four questions.
 - **Later looks close what is proven and say so.** They have few tasks, and the person knows Bycatch by then. The message says how many went and why, and that "bring back" opens them again.
 
+Decided by ostrenkiy on 2026-12-29: the look goes into the next release, if a small check in real sessions goes well. Nothing is claimed about it being better than good rules in an instruction file.
+
 The rest was chosen by Claude and is easy to change:
 
 - **The first session that changes something looks through the whole list,** up to 100 tasks. A longer list takes several sessions, 100 in each.
