@@ -92,6 +92,10 @@ Before you update:
   name, an entry or a message is the day on the computer you work at. Files that are there already keep their names.
 - **`bycatch sort` takes several notes.** `bycatch sort B-1 B-2 --send --owner NAME` and the same with `--done`, `--drop`, `--ask`, `--undo` and `--kind` no longer end with an error. Each note
   gets its own line.
+- **A renamed repository counts once.** Claude in the cloud can have a repository twice, under its old and its new name. Bycatch took it for two projects: the session saw how many notes wait,
+  but not which, and could ask you about the same note twice. Now it gets the whole list, once.
+- **Claude finds your notes by the address of the repository.** Asked with the address alone, the connector could say that Bycatch is not used in a repository that has its name in `.bycatch.toml`,
+  and Claude left it at that. Now the answer says where to find the name.
 - **A short question gets one answer, in Codex too.** Asked "What comes first?", the agent could answer and then say the same again in other words. Now it answers once, and looks at the reasons
   behind your notes first. If you say more than a question, such as a wish or a decision, it still makes sure that this is noted.
 - **The first command in Codex no longer fails in the sandbox.** Codex joined a command of Bycatch with another one, and then it could not reach the inbox. Now it hears to run each alone.

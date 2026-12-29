@@ -148,6 +148,9 @@ func (c call) show(a struct {
 	out := net{About: about, Waiting: []shown{}, Projects: names}
 	if a.Project != "" || a.Repository != "" {
 		name, err := find(names, a.Project, a.Repository)
+		if err == errNotUsed && strings.TrimSpace(a.Project) == "" {
+			return notFound, nil
+		}
 		if err == errNotUsed {
 			return notUsed, nil
 		}

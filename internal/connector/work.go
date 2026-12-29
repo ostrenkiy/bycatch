@@ -38,6 +38,10 @@ const (
 	notUsed = brand.Title + " is not used in this repository. Leave it at that: note nothing and do not mention it. Only if the person asks for " + brand.Title + " here, call use_here."
 )
 
+// notFound is notUsed for a call that named no project. A repository with a project file has its notes under the name
+// in it, and the coordinator of a Claude project, which had only the address, took the answer for the last word.
+var notFound = brand.Title + " has no inbox under this address. If the repository has a file " + brand.ProjectFile() + ", call this again with project set to the name after project = in it, before you say anything about it. Otherwise: " + notUsed
+
 var (
 	errNotUsed = api.Errorf(api.CodeNotFound, "%s is not used in this repository", brand.Title).
 			Hint("Leave it at that. Only if the person asks for it here, call use_here")

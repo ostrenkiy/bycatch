@@ -155,7 +155,7 @@ func TestARepositoryNobodyChose(t *testing.T) {
 	a := newApp(t)
 	m := making{a.notes, t}
 	a.h = withNotes(m)
-	if s := a.good("show_net", map[string]any{"repository": shop}); s != notUsed || strings.Contains(s, isUsed) {
+	if s := a.good("show_net", map[string]any{"repository": shop}); s != notFound || strings.Contains(s, isUsed) {
 		t.Error(s)
 	}
 	a.bad("not used in this repository", "note_idea", map[string]any{"title": "x", "why": "y", "repository": shop})
@@ -180,6 +180,9 @@ func TestARepositoryNobodyChose(t *testing.T) {
 func TestTheProjectFileOfARepositoryNamesItsInbox(t *testing.T) {
 	a := newApp(t, "web-1f2c", shopName)
 	in := map[string]any{"repository": shop, "project": "web-1f2c"}
+	if s := a.good("show_net", map[string]any{"repository": "https://github.com/ann/other"}); !strings.Contains(s, "project set to the name") || strings.Contains(s, "web-1f2c") {
+		t.Error(s) // it says where the name is, and not which ones the account has
+	}
 	a.good("note_idea", map[string]any{"title": "x", "why": "y", "repository": shop, "project": "web-1f2c"})
 	if n := a.net(in); n.Here != isUsed || len(n.Others) != 1 || n.Others[0].Project != "web-1f2c" || len(n.Projects) != 1 {
 		t.Errorf("%+v", n)
