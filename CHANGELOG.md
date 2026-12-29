@@ -31,9 +31,6 @@ Ideas that nobody asked for stand on the same list and say so. If you keep ideas
 **The last message is the answer, and one line.** Below what you asked for, an agent could add a line each on closed tasks, changed decisions, wishes, finds and notes. Now all of that has to fit into one line. Only a fault that hits somebody, or a question
 that needs you, gets a line of its own.
 
-**The last message is the answer, and one line.** Below what you asked for, an agent could add a line each on closed tasks, changed decisions, wishes, finds and notes. Now all of that has to fit into one line. Only a fault that hits somebody, or a question
-that needs you, gets a line of its own.
-
 **A clean-up that you passed over is not offered again.** Every month a chat could tell you once more that your list was never tidied, also after you had tidied it. Now an offer that you don't take is over. It comes back only when 20 new entries
 have come in since. "Clean up" works at any time.
 
