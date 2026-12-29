@@ -189,7 +189,7 @@ func primeMine(c *Context, told bool) error {
 		return nil
 	}
 	if told || len(ask.Waiting)+len(ask.Proposed)+len(ask.Undecided) > 0 || mineAsksFirst(l.Rules, ask) != "" {
-		parts = append(parts, askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
+		parts = append(parts, threadAsk(c)+askPerson(told || len(ask.Proposed) > 0 || mineAsksFirst(l.Rules, ask) != "", len(ask.Waiting) > 0))
 	}
 	cfg, err := c.Config()
 	agent := err == nil && l.Who.Kind != api.KindPerson && l.Who.Session != "" && cfg.DataDir != ""

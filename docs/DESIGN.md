@@ -459,6 +459,7 @@ docs through v2.1.341; Codex source at rust-v0.175.0), each cross-checked by a s
 | --- | --- | --- |
 | session id in shell commands | `CLAUDE_CODE_SESSION_ID` | `CODEX_SESSION_ID` (root session; else `CODEX_THREAD_ID`) |
 | "an agent is running this" | `CLAUDE_CODE_CHILD_SESSION=1` (older: `CLAUDECODE=1`) | either variable above is set |
+| "this is a session of a project" | `CLAUDE_CODE_PROJECTS_SESSION=1`, not documented by Claude Code; without it, an ordinary chat | none |
 | session id in hooks | stdin JSON `session_id` (and the env var) | stdin JSON `session_id` only |
 | where the repo is, in hooks | stdin JSON `cwd` (the process directory can be the main checkout) | stdin JSON `cwd` |
 | session start hook | `SessionStart`; `source` = startup, resume, clear, compact, fork; plain stdout is injected, capped at 10,000 characters | same event and sources; plain stdout injected as a bare developer message, about 2,500 tokens |

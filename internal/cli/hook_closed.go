@@ -66,6 +66,10 @@ func closedUntold(ctx context.Context, c *Context, cfg *project.Config, l *loop.
 	if len(ids) == 0 {
 		return nil
 	}
+	if unseenReply(c, in) {
+		loopClosed(cfg).Add(session, closedOver, c.Now())
+		return nil
+	}
 	closed, err := l.SolvedSince(ctx, c.Now().Add(-loop.KeepFor))
 	if err != nil {
 		return nil // the marks stay for the next end of a turn
