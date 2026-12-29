@@ -77,7 +77,7 @@ func leftTidy() string {
 // faster than they emptied it, and left a finished task in it
 // (docs/decisions/2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md). It has to hear the aim too, and
 // where to stop (docs/decisions/2026-12-27-the-list-stays-short.md).
-const leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later (a task, not an idea) and what they decide. " +
+var leftNotice = "Keep the task list short, so that the person sees what matters. Note right then, one by one, what they want for later (a task, not an idea) and what they decide. " +
 	"A find of your own beyond your task gets a note only if somebody who uses the project is hit: a wrong result, lost data, someone who sees what they should not. " +
 	"Begin its reason with \"Fault: \", who is hit and how, say where it is, and don't act on it. " + leftMost + "Repair at once a small fault in a file you change anyway, unless the person limited the work. " +
 	"Anything else gets no note, nor does a question unless work waits for the answer, nor what is listed already. " + leftFinished + leftMemory
@@ -98,8 +98,10 @@ func leftDecisions(place string) string {
 const leftReplaced = "If their own words replace one, correct it in the same turn: a line at its top says what holds now and since when, its title says it too, and the old text stays below. The file keeps its name. " +
 	"Change no other decision."
 
-// leftMost is where agents stop filling the list. What the person asked for never counts.
-const leftMost = "At most 6 open tasks may be finds of agents. With 6, only say a new one, unless a finished or doubled one has gone. "
+// leftMost is where agents stop filling the list. What the person asked for never counts. A find beyond it was only
+// told, and whoever did not answer lost it. So it waits in the inbox, off the list, and they are reminded
+// (docs/decisions/2026-12-29-a-fault-beyond-the-limit-waits.md).
+var leftMost = "At most 6 open tasks may be finds of agents. With 6, note a new one too, but let it wait for a yes: " + brand.Cmd("sort", "--ask", "ID") + ". "
 
 // leftFinished has a session take a task out of the list instead of noting that it can go. The owner
 // chose on 2026-12-27 that this needs no question, because a closed task can be opened again. An agent

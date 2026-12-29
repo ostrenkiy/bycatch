@@ -14,6 +14,6 @@ Not chosen: that every fault waits, whatever the setting. It is safer, and it as
 Chosen by Claude, and easy to change:
 
 - **In doubt it waits.** Only a fault that clearly hits somebody goes in without a yes. An idea found in the look back still waits.
-- **The limit of six open finds of agents holds here too.**
+- **The limit of six open finds of agents holds here too.** (Since 2026-12-29 [a fault beyond it waits](2026-12-29-a-fault-beyond-the-limit-waits.md) and is not only told.)
 - **Where nobody has chosen a place for tasks, it waits,** because there is no list yet.
 - **A session in the cloud that has only the connector asks as before.** It doesn't see the setting.

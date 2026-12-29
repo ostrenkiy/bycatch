@@ -301,7 +301,7 @@ func mineText(r *rules.Rules, ask loop.Ask) string {
 			b.WriteString(mineNeeds(r) + ".\n")
 			b.WriteString("  Before that, search the project's tools for what it is for, under two or three names; " + brand.Cmd("sort", "--show", ref) + " shows only entries worded like it. " +
 				"If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.\n")
-			b.WriteString("  A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and only say it.\n")
+			b.WriteString("  A find of an agent goes there only while fewer than 6 of them are open. Otherwise it waits for their yes: " + brand.Cmd("sort", "--ask", ref, "--kind", "KIND", "--owner", "NAME") + "\n")
 			if r.Details == rules.DetailsQuiet {
 				say("A detail that changes how a larger item is done", "--under", "PLACE")
 				b.WriteString(" puts one line under that item (an address, or a document)\n")

@@ -11,8 +11,8 @@ done, sent to its home, or dropped. The next session's brief lists what is still
 ## Note it when it turns up
 
 `bycatch add "TITLE" --why "REASON"` for what the person wants for later, a decision, a
-question that work waits for. A find of your own if it hits somebody who uses the project
-and fewer than 6 finds of agents are open: the list stays short. The rest gets none.
+question that work waits for. A find of your own if it hits somebody who uses the project;
+with 6 finds of agents open it waits for a yes (`sort --ask ID`). The rest gets none.
 The reason is required, because without it nobody can tell later whether the item still
 matters. What the person says about the project goes here, not only into your own memory.
 The steps of the task in hand stay in the session's own to-do tool. Close a task,

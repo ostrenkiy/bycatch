@@ -28,6 +28,8 @@ Ideas that nobody asked for stand on the same list and say so. If you keep ideas
 
 **A reminder says what it is about.** "Two notes wait for you" left you asking which ones. Now it names them.
 
+**A serious fault is kept, also when the list is full.** At most six tasks on your list are finds of agents. A seventh was only told to you, and if you didn't answer it was gone. Now it waits for your yes, off the list, and you are reminded until you answer.
+
 **The last message is the answer, and one line.** Below what you asked for, an agent could add a line each on closed tasks, changed decisions, wishes, finds and notes. Now all of that has to fit into one line. Only a fault that hits somebody, or a question
 that needs you, gets a line of its own.
 
