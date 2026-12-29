@@ -144,6 +144,33 @@ func TestHooksAboveSeveralRepositories(t *testing.T) {
 	}
 }
 
+// A repository that was renamed is there twice, under both names. That is one inbox, so the session gets
+// the whole brief once, and one question at the end.
+func TestHooksAboveTwoCopiesOfOneRepository(t *testing.T) {
+	b := newBelowBed(t)
+	was, is := b.repo(t, "bought", "shop-1a2b"), b.repo(t, "shop", "shop-1a2b")
+	b.note(t, was, "Fix the flaky login test")
+	if _, err := project.Attach(b.data, "shop-1a2b", filepath.Join(is, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.in(is, "sort"); !strings.Contains(r.Stdout, "Fix the flaky login test") {
+		t.Fatalf("the copy has no part in the inbox:\n%s%s", r.Stdout, r.Stderr)
+	}
+	r := b.at(t, hookStart, b.top)
+	if !strings.HasPrefix(r.Stdout, "Below this directory, in bought (") || strings.Count(r.Stdout, "Fix the flaky login test") != 1 {
+		t.Errorf("session-start:\n%s%s", r.Stdout, r.Stderr)
+	}
+	if got := hookSays(t, b.at(t, hookStop, b.top).Stdout); strings.Count(got, "Fix the flaky login test") != 1 {
+		t.Errorf("stop: %s", got)
+	}
+	// Beside another repository it is still one row.
+	b.repo(t, "site", "site-1a2b")
+	b.note(t, filepath.Join(b.top, "site"), "Rename the helper")
+	if r := b.at(t, hookStart, b.top); strings.Count(r.Stdout, "unsorted ·") != 2 {
+		t.Errorf("session-start above three:\n%s%s", r.Stdout, r.Stderr)
+	}
+}
+
 func TestHooksAboveNameOnlySoManyRepositories(t *testing.T) {
 	b := newBelowBed(t)
 	for i := 0; i < belowShown+2; i++ {

@@ -5,6 +5,11 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**A renamed repository counts once.** Claude in the cloud can have a repository twice, under its old and its new name. Bycatch then took it for two projects: the session saw how many notes wait, but not which, and could be
+asked about the same note twice. Now it gets the whole list, once.
+
+**Claude finds your notes by the address of the repository.** Asked with the address alone, the connector could say that Bycatch is not used in a repository that has its name in `.bycatch.toml`, and Claude left it at that. Now the answer says where to find the name.
+
 **A short question gets one answer.** Asked "What comes first?", the agent could answer and then say the same again in other words, most of all in Codex. Now it answers once, and looks at the reasons behind your notes first. If you say more than a question, such as a wish or a decision, it still makes sure that this is noted.
 Codex also hears not to join a command of Bycatch with another one, so its first one no longer fails in the sandbox.
 
