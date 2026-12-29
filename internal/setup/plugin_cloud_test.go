@@ -64,6 +64,14 @@ func TestTheHookOfTheCloudPlugin(t *testing.T) {
 	if out := run(); !strings.Contains(out, "show_net") || !strings.Contains(out, "`git remote get-url origin`") {
 		t.Error(out)
 	}
+	// Only the sign of a project adds to it. Every other session reads what it read before.
+	alone, project := run(), run("CLAUDE_CODE_PROJECTS_SESSION=1")
+	if strings.Contains(alone, "coordinator") || !strings.HasPrefix(project, alone) || !strings.Contains(project, "If you are the coordinator") {
+		t.Errorf("alone:\n%s\nin a project:\n%s", alone, project)
+	}
+	if out := run("CLAUDE_CODE_PROJECTS_SESSION=0"); out != alone {
+		t.Error(out)
+	}
 	if out := run("CLAUDE_CODE_REMOTE="); out != "" {
 		t.Errorf("it speaks on a computer: %s", out)
 	}

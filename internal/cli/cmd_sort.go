@@ -224,7 +224,7 @@ func runSort(c *Context) error {
 			c.show(k)
 			return nil
 		}
-		c.Printf("%s%s", sortListText(l, state), groomLastLine(c))
+		c.Printf("%s%s", sortListText(l, state, threadAsk(c)), groomLastLine(c))
 		return nil
 	}
 
@@ -280,7 +280,7 @@ func runSort(c *Context) error {
 		return l.SetKind(ctx, id, c.Str("kind"))
 	}
 	text := func(res loop.Result) string {
-		return sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")) + sortDoneText(l, res) + sortIdeaText(l, res) + sortChangeText(c, l, res)
+		return sortResultText(res, c.Has("answer"), c.Has("kind") && len(ways) == 0, c.Bool("undo")) + sortDoneText(l, res) + sortIdeaText(l, res) + sortChangeText(c, l, res) + threadLater(c, res)
 	}
 	one := func(id int64) (loop.Result, error) {
 		res, err := act(id)
@@ -747,7 +747,7 @@ func sortProposal(r *rules.Rules, it buffer.Item) string {
 
 // sortListText is the buffer as `sort` lists it: the items a session can sort, each with
 // its reason, then the ones that wait for a person, then how an item leaves.
-func sortListText(l *loop.Loop, s loop.State) string {
+func sortListText(l *loop.Loop, s loop.State, thread string) string {
 	var b strings.Builder
 	b.WriteString(loopHeader(s) + "\n" + loopAmongAll(s.Asleep) + loopUnsent(s))
 	if len(s.Unsorted)+len(s.Waiting)+len(s.Proposed) == 0 {
@@ -815,7 +815,7 @@ func sortListText(l *loop.Loop, s loop.State) string {
 	}
 	b.WriteString(facts(append(ways, "--placed ADDRESS --owner NAME, for work with --done-when TEXT, records where you put it: a path or a web address, and no number such as ABC-12")...) + "\n")
 	if len(s.Waiting)+len(s.Proposed) > 0 && l.Who.Kind != api.KindPerson {
-		b.WriteString(askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
+		b.WriteString(thread + askPerson(len(s.Proposed) > 0, len(s.Waiting) > 0))
 	}
 	return b.String()
 }

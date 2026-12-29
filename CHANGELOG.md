@@ -5,6 +5,9 @@ its notes from here: the section has to be there before the version is tagged.
 
 ## Unreleased
 
+**In a project of Claude Code, questions reach you through the coordinator.** A thread that worked by itself put its open questions into the thread, where you might never look. Now it names them in one line each at the end of its report, and the coordinator asks you.
+If you write in a thread yourself, it asks and answers you there. Every other chat stays as it was.
+
 **A renamed repository counts once.** Claude in the cloud can have a repository twice, under its old and its new name. Bycatch then took it for two projects: the session saw how many notes wait, but not which, and could be
 asked about the same note twice. Now it gets the whole list, once.
 

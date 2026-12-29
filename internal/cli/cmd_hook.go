@@ -259,6 +259,9 @@ func runHook(c *Context) error {
 	if left.on && text != "" && !refused(left.err) { // refused, there is nothing to run before a person's yes
 		text += shellHint(cmp.Or(c.app.System, runtime.GOOS), harness)
 	}
+	if left.on && left.err == nil {
+		text += threadStart(c)
+	}
 	text += oldStart(ctx, cfg)
 	// One offer at a time: the next session makes this one.
 	if left.on && left.err == nil && left.offer == "" && left.state != nil && left.state.Groom == nil && offerFits(in.Source) {

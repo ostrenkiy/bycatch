@@ -6,3 +6,8 @@
 command -v {{.Name}} >/dev/null 2>&1 && [ -n "${{.Env}}_SERVER" ] && exit 0
 
 echo "{{.Title}} keeps what sessions leave behind, in the repositories where the person uses it. Before you begin work in a repository, call the tool show_net of the connector {{.Name}} once, with repository set to what \`git remote get-url origin\` prints there, without a name or key in it, and, if the repository has a file {{.Project}}, with project set to the name in that file. If it says that {{.Title}} is not used there, or that there is no such project, leave it at that and do not mention it. If it is used, the skill {{.Skill}} of this plugin says how to work with it, and what to do before the message that ends your work. Without that tool, go on without {{.Title}}."
+
+# In a project of Claude Code a coordinator hands work to threads, and nobody may be looking at a thread. The
+# sign is not documented: without it, this is a chat like any other.
+[ "$CLAUDE_CODE_PROJECTS_SESSION" = 1 ] || exit 0
+echo "This is a session of a project, so one thing of that skill is different. If you are a thread and the coordinator gave you the work, put no notes to the person here: prepare them, and end your report with one line for each, at most 3 lines, with what is to be decided and what you advise. If the person writes to you in the thread themselves, ask and answer them there as in any chat. If you are the coordinator, put what the threads name so to the person together with their results, at most 3 at a time and each once, and pass each answer on with answer_note; show_net lists what waits. Send no extra messages for any of this."
