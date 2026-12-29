@@ -3,7 +3,7 @@
 What changed for people who use Bycatch, newest first. Up to v0.4.0 it was called `tq`. A release takes
 its notes from here: the section has to be there before the version is tagged.
 
-## Unreleased
+## v0.10.0 (2026-12-29)
 
 **A smaller Bycatch, and a list that grows more slowly.** Your agent notes what you want for later, what you decide and what hits the people who use your project. Five functions that
 Claude and Codex do well without Bycatch are gone, and so is the health check.
@@ -35,10 +35,13 @@ Before you update:
 **Changed**
 
 - **Your list grows more slowly.** Bycatch asked your agent to note whatever was worth doing. What it finds itself now becomes a note only if somebody who uses your project is hit: a wrong
-  result, lost data, or someone who sees what they should not. A small fault in a file that it changes anyway it repairs at once. Anything else it tells you once, and when in doubt it
-  leaves the thing out.
-- **At most six open tasks may be things that agents found.** After that, your agent tells you about a new one at the top of its message and doesn't file it. What you ask for is never
-  counted. A question waits in the net only if work waits for your answer; any other one your agent asks once in the chat.
+  result, lost data, or someone who sees what they should not. A small fault in a file that it changes anyway it repairs at once. Small ideas beside your task it no longer mentions,
+  and when in doubt it leaves the thing out.
+- **Every wish of yours stands on your one task list.** If your tasks were files, Bycatch made a second folder for ideas, and a wish could end up there, where nobody looks. Now whatever you ask for is a
+  task, "some day" too, and goes onto your list without a second yes, unless you want to be asked first. Ideas that nobody asked for stand on the same list and say so. If you keep ideas in a place of their
+  own, name it with `bycatch init --home idea=PLACE`. A rules file that has the second folder already keeps it.
+- **At most six open tasks may be things that agents found.** After that, your agent only tells you about a new one and doesn't file it. What you ask for is never counted. A question waits in the net only
+  if work waits for your answer.
 - **"Ask me first" decides about faults, and a fault is not forgotten.** With that setting a clear fault, one that hits somebody who uses your project, waits for your yes. If you don't answer, a later
   chat says it again in one line, by what goes wrong and for whom: on another day, then after three days, then once a week. Your yes, your no or "later" ends that. Without the setting the fault goes onto
   your list and the agent tells you.
@@ -51,12 +54,14 @@ Before you update:
   decision: your agent corrects the old one, keeps its text below, and tells you.
 - **You are asked once.** A question that waited for you could come up in chat after chat, even after you had said "do as you think best". Now your agent asks it again only if its work
   depends on your answer. What you leave to it, it decides, tells you in one line and closes. It still asks about anything that can't be undone, costs money or reaches other people.
-- **What waits, and a clean-up, are offered once.** A chat says once that notes wait for you and what they are about. That comes back when something new waits, at most once a week, or after 30 days, and
-  what you put off with "later" is left out of it for 30 days. That you can say "clean up" one chat tells you, and then all of them keep quiet about it for 30 days. "What waits for me?" and "clean up" work at any time.
+- **What waits, and a clean-up, are offered once.** A chat says once which notes wait for you, by name. That comes back when something new waits, at most once a week, or after 30 days, and
+  what you put off with "later" is left out of it for 30 days. An offer to clean up that you don't take is over, and comes back only when 20 new entries have come in since. "What waits for me?" and "clean up"
+  work at any time.
 - **"Yes to all" closes only what is proven.** In a clean-up, a closing that neither the code nor a decision proves now waits for a yes to its own number. The message says which numbers
   "all" leaves out.
-- **You get one answer, and all of it.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in
-  the first. In Claude Code the question now comes while the agent works, so it notes what would be lost first and answers once. Where it did answer already, it sends all of it again.
+- **You get one answer, all of it, and one line.** An agent sometimes answered you, looked for things left behind, and then wrote a second, shorter message, and what you had asked for stood only in
+  the first. In Claude Code the question now comes while the agent works, so it notes what would be lost first and answers once. Where it did answer already, it sends all of it again. Below the answer stands at
+  most one line on what it closed, decided or changed for you. Only a fault that hits somebody, or a question that needs you, gets a line of its own.
 - **Fewer second messages.** When you ask your agent to note a sentence of yours, or it has just looked through its notes, Bycatch no longer asks about them at the end of the turn. The next
   session sorts what you had noted. A question about your notes, such as "What comes first?", is answered once, and so is your answer
   to them, such as "yes to 1, drop 2".

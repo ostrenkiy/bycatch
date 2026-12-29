@@ -51,7 +51,7 @@ var prepareTool = tool("prepare_note", "Prepare a note for a yes", "Gets a note 
 	"Use it in a session that works in the note's repository, and put the note to the person at the end of your reply.",
 	object{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}, []string{"note", "kind", "owner"}, object{
 		"note":      text("The note's id, exactly as show_net or note_idea gave it."),
-		"kind":      object{"type": "string", "enum": append(slices.Clone(filable), "question"), "description": "task: work someone should do. idea: nobody committed to it. decision: a choice that was made. fact: what the code does not say. question: only the person can settle it."},
+		"kind":      object{"type": "string", "enum": append(slices.Clone(filable), "question"), "description": "task: work someone should do, and all that the person wants, for some day too. idea: only what no person asked for. decision: a choice that was made. fact: what the code does not say. question: only the person can settle it."},
 		"owner":     text("Who answers for it, usually whoever asked for the work."),
 		"done_when": text("For a task, and needed there: how somebody sees that it is done."),
 		"file":      text("Only if it belongs in a file of the repository: its path there."),

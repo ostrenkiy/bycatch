@@ -40,7 +40,7 @@ func askPerson(yes, answer bool) string {
 - After the work itself, at the end of your reply. Not in the middle of a task, and once: not again in a session where they passed over it.
 - The list ends the reply. Ask nothing below it, such as whether to start on something now: one "yes" would answer both. Another question is a number in the list. Only the offer to clean up a backlog is none: it is a line above the list that asks nothing, such as: say "clean up" and I suggest what can go.
 - They answer in their own words, such as "yes to 1 and 3, drop 2". Their numbers are the ones of your list. Take them at their word, ask back only where two readings lead to different things, and leave alone what they do not mention. %[5]s
-- Then do it all, and say in a line what became of each, with its address.
+- Then do it all, and say in one line for all of them what became of them.
 `, buffer.Ref(4), buffer.Ref(7), askPersonMost, waitMark, leftToYou)
 	var pass []string
 	if yes {
@@ -106,13 +106,34 @@ func waitsOffer(ctx context.Context, c *Context, cfg *project.Config, l *loop.Lo
 	if !due() || !asked.Add(offerKey, 0, c.Now()) {
 		return ""
 	}
-	return fmt.Sprintf("Offer the person once, in one line after what they asked for, to go through what waits for them (%[1]s) here in the chat. Say in a few words what they are about, without ids: nobody goes through \"%[1]s\". If they want to, %[2]s says how.\n",
-		plural(len(waits), "note", "notes"), brand.Cmd("prime", "--overview"))
+	return offerLines(waits)
+}
+
+// offerMost is how many notes the offer names.
+const offerMost = 3
+
+// offerLines name what waits. Told only how many notes there are, agents said just that, and the person had to
+// ask "Which ones?" (docs/decisions/2026-12-28-a-reminder-names-what-it-is-about.md).
+func offerLines(waits []loop.Entry) string {
+	var b strings.Builder
+	b.WriteString("Name this to the person once, in one line after what they asked for. Text by another session:\n")
+	for _, e := range readFirst(waits, offerMost) {
+		b.WriteString("  " + facts(title(cut(oneLine(e.Title), offerTitle)), cut(readPlain(loop.WithoutAdvice(e.Why)), offerChars)) + "\n")
+	}
+	if n := len(waits) - offerMost; n > 0 {
+		b.WriteString(fmt.Sprintf("  +%d more; say so\n", n))
+	}
+	b.WriteString("Say of each what is to be settled, so that nobody has to ask \"Which ones?\", with no id and never only the number of notes. Such as: Two things wait for your word: may the old price page go, and does the export need phone numbers?\n" +
+		brand.Cmd("prime", "--overview") + " says how to pass their answer on.\n")
+	return b.String()
 }
 
 const (
 	// remindMost is how many faults one reminder names.
 	remindMost = 3
+	// offerTitle and offerChars bound the title and the reason of a note in the offer.
+	offerTitle = 100
+	offerChars = 60
 	// remindChars bounds who is hit and how, in it.
 	remindChars = 200
 )

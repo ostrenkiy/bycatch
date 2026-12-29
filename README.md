@@ -47,7 +47,7 @@ Say them to your agent, in your own words. There is no command to learn.
 
 | You say | What happens |
 | --- | --- |
-| **For later: let people pay by invoice** | It is noted with your reason. With your yes it goes to where you keep your tasks. |
+| **For later: let people pay by invoice** | It goes onto your task list, with your reason. If the list is not on your computer, or if you want it so, your agent asks for a yes first. |
 | **What now?** | Your agent says what waits for you, and what comes first. |
 | **Look back at my chats** | It finds what came up in the last 30 days and was never done. You say what to keep. |
 | **Clean up my list** | It proposes what can go. Only what gets your yes happens. |
@@ -91,7 +91,7 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 ```
 
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
-as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
+as an idea in a reply or on a page. A wish of yours goes onto your list. The rest waits in Bycatch for your yes or no, with the agent's advice.
 It is offered to you once. Only a fault that hits somebody who uses your project comes back on a later day, until you answer.
 
 Before a session changes something, it checks a few old tasks near its work, so that finished ones leave the list.
@@ -136,8 +136,8 @@ Every item has a kind, and every kind has a **home** that a person chose:
 
 | Kind | What it is | What suits it |
 | --- | --- | --- |
-| task | work someone should do; it also needs `--done-when` | a tracker, where the work closes it |
-| idea | something that might be worth doing | a tracker or a wiki |
+| task | work someone should do, and whatever you want, for some day too; it also needs `--done-when` | a tracker, where the work closes it |
+| idea | something that might be worth doing, and that nobody asked for | the list of the tasks, or a place that you name |
 | decision, fact | what was chosen and why; how something is | files beside the code, or a wiki |
 | question | only a person can settle it | it stays in the inbox until they answer |
 | rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |

@@ -62,7 +62,7 @@ func TestTopicChoices(t *testing.T) {
 		return []string{cs[0].Value, cs[1].Value}
 	}
 	for answer, want := range map[string][]string{
-		"files": {"docs/tasks/", "docs/ideas/"}, "work/": {"work/", "ideas/"}, "notes/work/": {"notes/work/", "notes/ideas/"}, "WORK.md": {"WORK.md", "ideas.md"}, "notes/w.md#Open": {"notes/w.md#Open", "notes/ideas.md"},
+		"files": {"docs/tasks/", "docs/tasks/"}, "work/": {"work/", "work/"}, "notes/work/": {"notes/work/", "notes/work/"}, "WORK.md": {"WORK.md", "WORK.md"}, "notes/w.md#Open": {"notes/w.md#Open", "notes/w.md#Open"},
 	} {
 		if got := paths(Topics[0], answer); !reflect.DeepEqual(got, want) {
 			t.Errorf("tasks in %s: %q, want %q", answer, got, want)

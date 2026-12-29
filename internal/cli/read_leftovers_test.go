@@ -233,9 +233,9 @@ func TestHookStopAsksOnce(t *testing.T) {
 Its work is finished, and not only noted: ` + brand.Cmd("sort", "--done", "B-1") + `
 The person asked for it or decided it, or somebody who uses the project is hit, so it gets an entry of its own: ` + sort + ` --send --kind KIND --owner NAME (task: also --done-when TEXT).
   Before that, search the project's tools for what it is for, under two or three names; ` + brand.Cmd("sort", "--show", "B-1") + ` shows only entries worded like it. If one is for that already, add to it. If it is part of a larger one, say so with --part-of PLACE.
-  A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and say it first in your reply.
+  A find of an agent goes there only while fewer than 6 of them are open. Otherwise drop it, and only say it.
 A detail that changes how a larger item is done: ` + sort + ` --under PLACE puts one line under that item (an address, or a document)
-Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. Name in your reply what you dropped, and each find of yours that went onto the list.
+Anything else, and whatever you are in doubt about: ` + brand.Cmd("sort", "--drop", "B-1") + `. The line below your answer names what you dropped, and each find of yours that went onto the list.
 What a person asked you to note is not done by noting it. What they decided or asked for is not yours alone to lower or drop: ask them. A task in the list that they have decided against you close, and ask nothing about it.
 Where it goes: task: an issue in this repository
 ` + brand.Cmd("sort") + ` lists them with their reasons and the kinds there are.
