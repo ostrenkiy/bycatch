@@ -86,7 +86,7 @@ func TestOnlyAFaultIsReminded(t *testing.T) {
 		t.Errorf("the reminder:\n%s", part)
 	}
 	// The offer for the rest leaves the fault out of its count.
-	contains(t, "the next session", start(day.Add(time.Hour), "next"), "Offer the person once", "(1 note)")
+	contains(t, "the next session", start(day.Add(time.Hour), "next"), "Name this to the person once", "\"Offer a dark theme\"")
 }
 
 // Work goes on past midnight, and another day is not yet a reason then.

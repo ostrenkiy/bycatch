@@ -43,7 +43,7 @@ func oldTasks(c *Context, l *loop.Loop) string {
 		return ""
 	}
 	const close = leftFinished + closeByHand + "Do the same with other open tasks that you have read in this session. " +
-		"Then do what the person asked for. The message with their answer names each task you closed, with what shows it, and says nothing about the others or about this check.\n"
+		"Then do what the person asked for. The message with their answer names each task you closed, all in the one line below it, and says nothing about the others or about this check.\n"
 	if kind.Home == rules.HomeAgent {
 		return "Old tasks to check before your own work. In " + cut(flat(rules.Shown(kind.Place)), 120) + ", search the open tasks for two or three words on what you will change, and read at most 3 that you have not read yet. " +
 			"Look in the project as it is now whether each is done already, by whomever. " + close

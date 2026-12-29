@@ -64,7 +64,7 @@ func TestPrimeMineIsAboutTheCallersSession(t *testing.T) {
 // remembers that it did.
 func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 	x := sortCLI(t)
-	const offer = "Offer the person once"
+	const offer = "Name this to the person once"
 	start := func() string {
 		t.Helper()
 		x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
@@ -81,7 +81,7 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 		t.Errorf("in the cloud:\n%s", out)
 	}
 	delete(x.Env, envCloud)
-	contains(t, "the first start", start(), offer, "what waits for them (1 note)", brand.Cmd("prime", "--overview"))
+	contains(t, "the first start", start(), offer, "\"Which colour?\" · x", "never only the number of notes", brand.Cmd("prime", "--overview"))
 	if out := start(); strings.Contains(out, offer) {
 		t.Errorf("a second time:\n%s", out)
 	}
@@ -90,7 +90,7 @@ func TestStartOffersToGoThroughWhatWaits(t *testing.T) {
 		t.Errorf("nothing new waits:\n%s", out)
 	}
 	sortOK(t, x, "add", "Which size?", "--why", "x", "--kind", "question")
-	contains(t, "something new waits", start(), offer, "(2 notes)")
+	contains(t, "something new waits", start(), offer, "\"Which size?\" · x", "\"Which colour?\" · x")
 	x.Now = testNow.Add(offerRest + time.Hour)
 	sortOK(t, x, "add", "Which shape?", "--why", "x", "--kind", "question")
 	if out := start(); strings.Contains(out, offer) {
@@ -110,15 +110,15 @@ func TestLaterBringsNoOffer(t *testing.T) {
 		defer func() { x.Stdin = "" }()
 		return sortOK(t, x, "hook", "session-start", "--harness", "claude-code")
 	}
-	const offer = "Offer the person once"
+	const offer = "Name this to the person once"
 	sortOK(t, x, "add", "Which colour?", "--why", "x", "--kind", "question")
 	sortOK(t, x, "sort", "B-1", "--later")
 	if out := start(testNow.Add(24 * time.Hour)); strings.Contains(out, offer) {
 		t.Errorf("the person said later:\n%s", out)
 	}
 	sortOK(t, x, "add", "Which size?", "--why", "x", "--kind", "question")
-	contains(t, "another one waits", start(testNow.Add(24*time.Hour)), offer, "(1 note)")
-	contains(t, "the month is over", start(testNow.Add(32*24*time.Hour)), offer, "(2 notes)")
+	contains(t, "another one waits", start(testNow.Add(24*time.Hour)), offer, "\"Which size?\" · x")
+	contains(t, "the month is over", start(testNow.Add(32*24*time.Hour)), offer, "\"Which colour?\" · x")
 }
 
 // Agents reword titles and leave ids out. The mark above the list says that the person has it, and
@@ -162,7 +162,7 @@ func TestResumingSpendsNoOffer(t *testing.T) {
 		offer  bool
 	}{{"resume", false}, {"compact", false}, {"startup", true}} {
 		x.Stdin = leftHookInput(t, x, map[string]any{"source": s.source})
-		if out := sortOK(t, x, "hook", "session-start", "--harness", "claude-code"); strings.Contains(out, "Offer the person once") != s.offer {
+		if out := sortOK(t, x, "hook", "session-start", "--harness", "claude-code"); strings.Contains(out, "Name this to the person once") != s.offer {
 			t.Errorf("%s:\n%s", s.source, out)
 		}
 	}

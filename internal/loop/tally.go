@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ const (
 // Tallied is what a tally says.
 type Tallied struct {
 	Items   int       // went home since the last grooming, or since it was put off
+	New     int       // of these, since it was last offered
 	Since   time.Time // zero where neither has happened
 	Offered time.Time // the first offer of the last round, and the session that made it
 	By      string
@@ -100,11 +102,12 @@ func (t Tally) Read() (out Tallied) {
 		switch what {
 		case tallyHome:
 			out.Items++
+			out.New++
 		case tallyGroomed, tallyLater:
-			out.Items, out.Since, out.Offered, out.By = 0, at, time.Time{}, ""
+			out.Items, out.New, out.Since, out.Offered, out.By = 0, 0, at, time.Time{}, ""
 		case tallyOffered:
 			if at.Sub(out.Offered) >= cleanUpRest {
-				out.Offered, out.By = at, more
+				out.Offered, out.By, out.New = at, more, 0
 			}
 		case tallyRan:
 			out.Ran = at
@@ -134,6 +137,10 @@ type GroomDue struct {
 // because a project can come with a long list; for tasks in a tool that only the agent reads, it
 // asks the agent to count. Notes that sleep in the inbox come first: nothing else speaks for them.
 // asleep is how many do. It says nothing while the offer rests (asleep.go).
+//
+// An offer that nobody took counts like a "later": a list is not offered again because it is still
+// long, only once enough has come in since (docs/decisions/2026-12-28-an-offer-not-taken-is-over.md).
+// It came back every month and still said "never groomed", also to people who had tidied by hand.
 func (l *Loop) GroomDue(ctx context.Context, t Tallied, asleep int) *GroomDue {
 	// Where a scheduled run comes by, nobody needs to offer it. When it has not come for twice
 	// its period, the schedule is gone or its machine is off, and the offer is back.
@@ -143,16 +150,24 @@ func (l *Loop) GroomDue(ctx context.Context, t Tallied, asleep int) *GroomDue {
 	if l.Now.Sub(t.Offered) < cleanUpRest || l.Now.Sub(t.Since) < cleanUpRest {
 		return nil
 	}
+	wanted := l.Rules.Every > 0 // they asked for clean-ups, and the schedule let them down
 	due := &GroomDue{Asleep: asleep}
 	if !l.AsleepDue(asleep) {
+		if !wanted && !t.Offered.IsZero() {
+			t.Items, t.Since = t.New, t.Offered
+		}
 		due = l.groomDue(ctx, t, l.Rules.OfferAfter)
 	}
 	if due == nil {
 		return nil
 	}
 	// The records are only read where there is something to offer.
-	if ends, err := l.resting(ctx); err != nil || len(ends) > 0 {
+	ends, err := l.cleanUps(ctx)
+	switch {
+	case err != nil, slices.ContainsFunc(ends, l.rests):
 		return nil
+	case !wanted && len(ends) > 0 && (due.Place != "" || due.Look != ""):
+		return nil // another computer, or the cloud, offered the list or cleaned it up
 	}
 	return due
 }

@@ -23,6 +23,17 @@ Now the section says that it does not apply there. Run `bycatch init` once more 
 **Finished tasks leave the list.** An agent could read a task that was long done and leave it there. Now a session that will change something gets up to three old tasks to check before it begins, those closest to its work first. The next session gets others, so in time each task has its turn.
 It closes one only if the project shows that it is finished, doubled or decided against, and tells you in one line.
 
+**Every wish stands on your one task list.** If your tasks were files, Bycatch made a second folder for ideas, and a wish of yours could end up there, where nobody looks. Now whatever you ask for is a task, "some day" too, and goes onto your list without a second yes, unless you want to be asked first.
+Ideas that nobody asked for stand on the same list and say so. If you keep ideas in a place of their own, name it with `bycatch init --home idea=PLACE`. A rules file that has the second folder already keeps it.
+
+**A reminder says what it is about.** "Two notes wait for you" left you asking which ones. Now it names them.
+
+**The last message is the answer, and one line.** Below what you asked for, an agent could add a line each on closed tasks, changed decisions, wishes, finds and notes. Now all of that has to fit into one line. Only a fault that hits somebody, or a question
+that needs you, gets a line of its own.
+
+**A clean-up that you passed over is not offered again.** Every month a chat could tell you once more that your list was never tidied, also after you had tidied it. Now an offer that you don't take is over. It comes back only when 20 new entries
+have come in since. "Clean up" works at any time.
+
 **What waits for you is offered once.** Every day a chat could tell you again that two notes wait for you, though you had gone on without a word. Now it says so once, and in a few words what they are about.
 It comes back when something new waits, at most once a week, or after 30 days. "What waits for me?" works at any time.
 What you put off with "later" is left out of it for 30 days.

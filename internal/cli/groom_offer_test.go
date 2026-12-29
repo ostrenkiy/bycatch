@@ -70,8 +70,13 @@ func TestBriefOffersAGrooming(t *testing.T) {
 		t.Errorf("the person said nothing, and is asked again: %s", l)
 	}
 	x.Now = x.Now.Add(24 * time.Hour)
-	if l := offers(t, x, "s-13"); l == "" {
-		t.Error("nothing after a month")
+	if l := offers(t, x, "s-13"); l != "" {
+		t.Errorf("nothing came in since, and it is offered again: %s", l)
+	}
+	send("Three")
+	send("Four")
+	if l := offers(t, x, "s-13"); !strings.Contains(l, "2 items went home from this computer since") {
+		t.Errorf("after a month with two more: %q", l)
 	}
 
 	if out := sortOK(t, x, "groom", "--later"); !strings.Contains(out, "again after 2 new items") {
@@ -93,6 +98,10 @@ func TestBriefOffersTheFirstGrooming(t *testing.T) {
 	writeIn(t, x, "docs/tasks.md", "- **2026-09-02 · A**\n- **2026-09-03 · B**\n")
 	if l := offers(t, x, "s-10"); !strings.Contains(l, "2 stand at one place") || !strings.Contains(l, "docs/tasks.md") {
 		t.Errorf("the offer: %q", l)
+	}
+	x.Now = x.Now.Add(31 * 24 * time.Hour)
+	if l := offers(t, x, "s-10b"); l != "" {
+		t.Errorf("the same list, offered a second time: %s", l)
 	}
 	writeIn(t, x, "g.jsonl", `{"place":"docs/tasks.md:1","title":"A","result":"stays"}`+"\n"+`{"place":"docs/tasks.md:2","title":"B","result":"stays"}`+"\n")
 	sortOK(t, x, "groom", "--count", "g.jsonl", "--applied")

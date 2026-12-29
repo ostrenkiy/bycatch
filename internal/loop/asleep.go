@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,7 +11,8 @@ import (
 
 // The offer to clean up is made once and then rests for cleanUpRest, whatever it is about and whether
 // the person said anything or not. A clean-up and a person's "later" start the rest too. An offer in
-// chat after chat is a nag (docs/decisions/2026-12-27-a-clean-up-is-offered-once.md).
+// chat after chat is a nag (docs/decisions/2026-12-27-a-clean-up-is-offered-once.md). After the rest a list is
+// offered again only when enough has come in since; notes that sleep are, for nothing else speaks for them.
 //
 // When that was is kept with the inbox and not only on the machine: a session in the cloud is a new
 // machine each time, and people who share an inbox are not to hear it from every computer. The
@@ -43,19 +45,22 @@ func (l *Loop) AsleepDue(asleep int) bool {
 	return l.Rules.OfferAfter > 0 && asleep >= l.Rules.OfferAfter
 }
 
-// resting returns what the inbox says of the clean-up since the rest began, the oldest first.
-func (l *Loop) resting(ctx context.Context) ([]buffer.End, error) {
+// cleanUps returns what the inbox says of the clean-up, the oldest first.
+func (l *Loop) cleanUps(ctx context.Context) ([]buffer.End, error) {
 	ends, err := l.Buffer.Ends(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []buffer.End
-	for _, e := range ends {
-		if e.Session == cleanUpRecord && l.Now.Sub(e.At) < cleanUpRest {
-			out = append(out, e)
-		}
-	}
-	return out, nil
+	return slices.DeleteFunc(slices.Clone(ends), func(e buffer.End) bool { return e.Session != cleanUpRecord }), nil
+}
+
+// rests reports whether the offer still rests after what this record says.
+func (l *Loop) rests(e buffer.End) bool { return l.Now.Sub(e.At) < cleanUpRest }
+
+// resting returns those of cleanUps since the rest began.
+func (l *Loop) resting(ctx context.Context) ([]buffer.End, error) {
+	ends, err := l.cleanUps(ctx)
+	return slices.DeleteFunc(ends, func(e buffer.End) bool { return !l.rests(e) }), err
 }
 
 // Offer takes the offer for the session of this loop, and reports whether it is the one to make it.
