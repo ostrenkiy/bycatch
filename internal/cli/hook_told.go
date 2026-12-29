@@ -160,7 +160,7 @@ func toldFault(r *rules.Rules) string {
 			continue
 		}
 		return "Two things go onto the task list without a yes, unless they are there. What the person asked for, for some day too: asking was the yes. And a fault that clearly hits somebody who uses the project, unless 6 finds of agents are open. For both: " +
-			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". The line below your answer says that it is on the list, and of a fault who is hit. If you doubt a fault, it waits.\n"
+			brand.Cmd("sort", "ID", "--send", "--kind", k.Name, "--owner", "NAME", "--done-when", "TEXT") + ". The line below your answer says that it is on the list, and of a fault who is hit. If you doubt a fault, or 6 finds are open, note it and it waits.\n"
 	}
 	return ""
 }

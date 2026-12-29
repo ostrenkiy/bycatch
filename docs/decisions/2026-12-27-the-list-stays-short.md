@@ -10,7 +10,7 @@ The owner chose:
 - **The aim comes first:** the list stays short, so that the person sees what matters.
 - **A task that the person has decided against, or that the project's own documents rule out, is closed without a question,** and the agent tells the person. This adds to
   [the decision of the same day](2026-12-27-a-find-is-noted-only-if-it-hits-a-user.md) on finished and doubled tasks. A clean-up of the whole list still waits for a yes.
-- **At most six open tasks are finds of agents.** What the person asked for never counts. A find beyond that stands first in the agent's last message.
+- **At most six open tasks are finds of agents.** What the person asked for never counts. A find beyond that stands first in the agent's last message. (Since 2026-12-29 [it is noted too, and waits](2026-12-29-a-fault-beyond-the-limit-waits.md).)
 - **A question is noted only if work waits for the answer.** Any other one is asked once in the chat.
 - **"And your backlog clean" leaves the first line of the README**.
 

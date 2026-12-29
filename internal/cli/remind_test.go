@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
+	"github.com/ostrenkiy/bycatch/internal/rules"
 )
 
 const remindStart = "Remind the person of this once"
@@ -103,4 +104,25 @@ func TestNoReminderRightAfterMidnight(t *testing.T) {
 func TestSortSaysHowATaskInAFileIsClosed(t *testing.T) {
 	x := sortCLI(t)
 	sortFails(t, x, 2, "change it yourself, as this project closes others", "sort", "--done", "todo/00.md", "--proof", "docs/decisions/5.md")
+}
+
+// With six finds of agents on the list a seventh was only told. The person did not answer, and it was gone.
+func TestAFaultBeyondTheLimitIsKept(t *testing.T) {
+	x := sortCLI(t)
+	x.Now = testNow
+	writeIn(t, x, brand.RulesFile(), tasksInFolder)
+	r, err := rules.Parse(tasksInFolder, "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := brand.Cmd("sort", "--ask")
+	contains(t, "the brief", leftNotice, "note a new one too, but let it wait for a yes: "+ask)
+	contains(t, "the look back", toldText(r), "or 6 finds are open, note it and it waits")
+	sortOK(t, x, "add", "A second click pays twice", "--why", "Fault: customers who click twice on Pay are charged twice.")
+	// Nobody has to say yes first here, and it can wait all the same.
+	sortOK(t, x, "sort", "--ask", "B-1", "--kind", "task", "--owner", "ana", "--done-when", "one click, one payment")
+	x.Now = testNow.AddDate(0, 0, 1)
+	x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup", "session_id": "next"})
+	defer func() { x.Stdin = "" }()
+	contains(t, "the next day", sortOK(t, x, "hook", "session-start", "--harness", "claude-code"), remindStart, "A second click pays twice")
 }
