@@ -14,3 +14,11 @@ The price: the first question is longer by a few words for each task. It is the 
 These are words for the agent. Whether it keeps to them has to be seen in real sessions.
 
 Chosen by Claude, under the owner's standing yes to repair what a trial shows to be clearly wrong.
+
+## Open, before the look can go in
+
+Written down on 2026-12-29, not built. The condition for the look is still not met.
+
+- **A reminder names every task, or it doesn't sound like a new question.** A few names and a number make the person ask which the others are.
+- **The answer to "which ones?" needs a hard limit on its length.** Asked for in words alone, "short" is not enough.
+- **No repair is made from the sessions that showed this.** It would fit the words to one project that has been read already. The next one is judged on another.
