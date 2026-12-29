@@ -371,3 +371,14 @@ func TestShortFile(t *testing.T) {
 		}
 	}
 }
+
+// Asked about "012, 034", the person had to ask which ones. A note that had its answer went on with the old
+// number, and a later session put the whole list to them again.
+func TestTheFirstLookNamesEachTask(t *testing.T) {
+	contains(t, "the question", oldTasksPut, "night export (012)", "never a number alone", "May 6 old tasks go: night export", oldTasksSeen, oldTasksRestOf)
+	contains(t, "the note", oldTasksSeen, "have seen this list", "only with the title", "take this note out")
+	contains(t, "a later look", oldTasksTell, "the name of each task")
+	if n := len([]rune(oldTasksTitle + oldTasksSeen)); n > 600 {
+		t.Errorf("the agent copies this into the note: %d characters", n)
+	}
+}
