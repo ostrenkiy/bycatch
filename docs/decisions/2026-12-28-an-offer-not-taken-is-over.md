@@ -2,8 +2,8 @@
 
 2026-12-28 · Owner: ostrenkiy
 
-The offer to clean up a list rested for 30 days and then came back, month after month, as long as the list was long. It still said that the list was never tidied, also where the person had tidied it by hand
-(issue 437).
+The offer to clean up a list rested for 30 days and then came back, month after month, as long as the list was long. It still said that the list was never tidied, also where the person had tidied it by hand or had closed the old
+tasks with one yes (issue 437).
 
 The offer stays, the repetition goes. The details were chosen by Claude and can be changed later:
 

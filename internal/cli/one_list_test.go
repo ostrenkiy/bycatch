@@ -3,6 +3,7 @@ package cli
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostrenkiy/bycatch/internal/brand"
 	"github.com/ostrenkiy/bycatch/internal/loop"
@@ -43,6 +44,29 @@ func TestAWishNeedsNoSecondYes(t *testing.T) {
 		if got := strings.Contains(toldText(r), "asking was the yes"); got != want {
 			t.Errorf("%q: %v", more, got)
 		}
+	}
+}
+
+// The offer to clean up and the look through the old tasks put two questions about one list into one message.
+func TestNoOfferToCleanUpBesideTheLook(t *testing.T) {
+	x := oldTaskCLI(t, 40)
+	writeIn(t, x, brand.RulesFile(), tasksInFolder+"[groom]\noffer_after = 2\n")
+	hold := func() bool {
+		t.Helper()
+		x.Stdin = leftHookInput(t, x, map[string]any{"source": "startup"})
+		defer func() { x.Stdin = "" }()
+		return !strings.Contains(sortOK(t, x, "hook", "session-start", "--harness", "claude-code"), "clean up\" and you suggest")
+	}
+	if !hold() {
+		t.Error("a look is due")
+	}
+	oldTaskLook(t, x, "first", "walls")
+	if !hold() {
+		t.Error("the look was today")
+	}
+	x.Now = x.Now.Add(31 * 24 * time.Hour)
+	if !hold() {
+		t.Error("the look was a month ago, and the list is called untidied")
 	}
 }
 

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"bufio"
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,7 +16,10 @@ import (
 // and the session are on this machine, and the buffer can be one that many machines share. A line
 // is a time, how large the record of the session was, and a session id, so nothing a session said
 // is in it.
-type Asked struct{ File string }
+type Asked struct {
+	File string
+	Keep time.Duration // how long a line is remembered, askedKeep where it is 0
+}
 
 const (
 	// askedKeep is how long a session is remembered: longer than one is gone on with.
@@ -69,26 +73,28 @@ func (a Asked) All(session string) []int64 {
 	return out
 }
 
-// since returns each word that stands behind the number in a line that is not older than that: the
-// sessions, or what else was noted there. It is nil when the list cannot be read.
-func (a Asked) since(then time.Time) map[string]bool {
+// askedLine is a line of the list: when, and the words behind the number.
+type askedLine struct {
+	at    time.Time
+	words []string
+}
+
+// lines returns every line that has something behind the number. ok is false when the list cannot be read.
+func (a Asked) lines() (out []askedLine, ok bool) {
 	text, err := os.ReadFile(a.File)
-	if err != nil && (a.File == "" || !os.IsNotExist(err)) {
-		return nil
+	if err != nil {
+		return nil, a.File != "" && os.IsNotExist(err)
 	}
-	out := map[string]bool{}
 	for _, line := range strings.Split(string(text), "\n") {
 		words := strings.Fields(line)
 		if len(words) < 3 {
 			continue
 		}
-		if at, err := time.Parse(time.RFC3339, words[0]); err == nil && at.After(then) {
-			for _, w := range words[2:] {
-				out[w] = true
-			}
+		if at, err := time.Parse(time.RFC3339, words[0]); err == nil {
+			out = append(out, askedLine{at, words[2:]})
 		}
 	}
-	return out
+	return out, true
 }
 
 // Add notes that a session is asked now, and reports whether it could: without that the session
@@ -119,7 +125,7 @@ func (a Asked) trim(now time.Time) {
 	var keep strings.Builder
 	for _, line := range strings.Split(string(text), "\n") {
 		when, _, _ := strings.Cut(line, " ")
-		if at, err := time.Parse(time.RFC3339, when); err == nil && now.Sub(at) < askedKeep {
+		if at, err := time.Parse(time.RFC3339, when); err == nil && now.Sub(at) < cmp.Or(a.Keep, askedKeep) {
 			keep.WriteString(line + "\n")
 		}
 	}

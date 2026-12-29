@@ -13,7 +13,7 @@ They have a repair of their own ([an announced answer is asked for](2026-12-28-a
 Chosen by Claude, within what was decided:
 
 - **The program names the tasks,** with the first lines of each, in a command of their own. The agent only has to check them against the project as it is now.
-- **At most three in a session, those nearest to its change first.** The agent says in a few words what it will change.
+- **At most three in a session, those nearest to its change first.** (Since the same day eight, [beside the names of the whole list](2026-12-28-old-tasks-are-checked-beside-the-whole-list.md).) The agent says in a few words what it will change.
 - **What was named rests for 60 days, and others fill the places.** A task often describes a complaint in words that no code has, so words alone would never find it. This way each task has its turn, and then there is quiet.
 - **What may be closed stays as it was.** Without proof a task stays, and one that Git does not have is marked and not deleted.
 - **The person hears what was closed and what shows it.** Nothing about tasks that stay.

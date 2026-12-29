@@ -20,6 +20,8 @@ func init() {
 			f.Bool("mine", false, "")
 			f.Bool("told", false, "")
 			f.String("near", "", "")
+			f.Int("part", 0, "")
+			f.Bool("looked", false, "")
 			f.Bool("change", false, "")
 			f.String("from", "", "")
 		},
@@ -29,7 +31,8 @@ func init() {
 
 const primeHelp = `usage: {cmd} prime
        {cmd} prime --overview [--from -] [--limit N]
-       {cmd} prime --mine [--told] | --near TEXT | --change
+       {cmd} prime --mine [--told] | --change
+       {cmd} prime --near TEXT | --part N | --looked
 
 Prints what a session should know at its start: the leftovers in the inbox
 that nobody has sorted yet, each with its age and its kind, and the questions
@@ -39,7 +42,9 @@ them with their reasons.
                    files: what waits for a person, what is next or in progress
   --mine           what your own session noted, and how to sort it. --told adds
                    how to look back at what you only told the person
-  --near TEXT      a few old tasks to check, nearest to what you will change
+  --near TEXT      old tasks to look through once, nearest to what you change
+  --part N         one part of that list; --looked says that you are through.
+                   Until then it comes again
   --change         what to tell the reviewers of this branch that it left behind
   --from -         take the open tasks of a tracker or any other tool from
                    stdin: a line of JSON for each with place, title, text and
@@ -59,9 +64,15 @@ func runPrime(c *Context) error {
 		}
 		return primeChange(c)
 	}
-	if c.Has("near") {
-		if c.Bool("mine") || c.Bool("overview") || c.Has("from") {
-			return usagef("--near is a check of its own, before the work: give it alone").Hint("%s", brand.Cmd("prime", "--near", nearWords))
+	if c.Has("near") || c.Has("part") || c.Bool("looked") {
+		alone := 0
+		for _, given := range []bool{c.Has("near"), c.Has("part"), c.Bool("looked")} {
+			if given {
+				alone++
+			}
+		}
+		if alone > 1 || c.Bool("mine") || c.Bool("overview") || c.Has("from") {
+			return usagef("--near, --part and --looked are a check of its own, before the work: give one alone").Hint("%s", brand.Cmd("prime", "--near", nearWords))
 		}
 		return primeNear(c)
 	}
