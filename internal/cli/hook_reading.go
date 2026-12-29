@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -20,6 +21,10 @@ import (
 // "What comes first?" is such a question too. The agent looks into the code and runs the tests before it
 // answers, so there the first command of the turn tells: work never began with the list of the notes
 // (docs/decisions/2026-12-26-a-question-about-the-notes-is-answered-once.md).
+
+// "Yes to 1, drop 2" answers a list that the agent has just shown. It passes the answers on and says what became of
+// each, and the question made it say so twice. Such a turn ends without it as long as no work was done in it
+// (docs/decisions/2026-12-27-an-answer-to-the-list-brings-no-look-back.md).
 
 // readingCommands only show something.
 // add is beside them: "Note this" is a wish that the turn has carried out.
@@ -44,6 +49,10 @@ var readingAround = regexp.MustCompile(`^(cd|head|tail|cat|echo)( [^<>$` + "`" +
 // readingLine splits a line of a shell into its commands.
 var readingLine = regexp.MustCompile(`\s*(?:&&|\|\||[;|\n])\s*`)
 
+// personsWord are the options of sort that pass on what the person said about a note. Without one of them
+// sort takes nothing out that waits for the person, so an agent that sorts by itself has none.
+var personsWord = []string{"--yes", "--no", "--answer"}
+
 // recordPart is a part of a message in the record.
 type recordPart struct {
 	Type  string `json:"type"`
@@ -51,22 +60,33 @@ type recordPart struct {
 	Name  string `json:"name"`
 	Input struct {
 		Command string `json:"command"`
+		File    string `json:"file_path"`
 	} `json:"input"`
+}
+
+// toolStep is the use of a tool in a record.
+type toolStep struct {
+	command    string // of a shell, or the name of any other tool, which Codex's records leave empty
+	edits      bool
+	tool, file string // the tool and the file it was used on, in a record of Claude Code
+	shell      bool   // that tool is a shell
+	powershell bool   // and that shell PowerShell
+	helper     bool   // another agent was sent off
 }
 
 // onlyAskedHere reports whether the last turn in a session's record was a question to Bycatch: it has a
 // command that reads through Bycatch and no other work, or it began with the list of what Bycatch holds and
-// edited no file. What a shell did to a file is not seen.
-func onlyAskedHere(file string) bool {
+// edited no file, or the person answered notes in it and no work was done. What a shell did to a file is not seen.
+func onlyAskedHere(file string, memory ownMemory) bool {
 	var turn askedTurn
-	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(command string, edits bool) { turn.did(command, edits) })
+	read := eachStep(file, func(string) { turn = askedTurn{began: true} }, func(s toolStep) { turn.did(s, memory) })
 	return read && turn.askedHere()
 }
 
 // eachStep goes through the end of a session's record. It calls began with what the person says, and
-// did for each tool that the agent uses: with the command of a shell, or "" for any other tool. It reads the
+// did for each tool that the agent uses. It reads the
 // formats of Claude Code and of Codex (hook_reading_codex.go); a record in another one has none of both.
-func eachStep(file string, began func(said string), did func(command string, edits bool)) bool {
+func eachStep(file string, began func(said string), did func(toolStep)) bool {
 	if file == "" {
 		return false
 	}
@@ -109,7 +129,7 @@ func eachStep(file string, began func(said string), did func(command string, edi
 		case "assistant":
 			for _, p := range parts {
 				if p.Type == "tool_use" && p.Name != "Skill" {
-					did(p.Input.Command, slices.Contains(editingTools, p.Name))
+					did(toolStep{cmp.Or(p.Input.Command, p.Name), slices.Contains(editingTools, p.Name), p.Name, p.Input.File, p.Input.Command != "", p.Name == "PowerShell", helpers[p.Name]})
 				}
 			}
 		case "event_msg", "response_item":
@@ -142,7 +162,7 @@ func recordText(content json.RawMessage, parts []recordPart) string {
 
 // saidLast is what the person said at the start of the last turn in a session's record.
 func saidLast(file string) (said string) {
-	if !eachStep(file, func(text string) { said = text }, func(string, bool) {}) {
+	if !eachStep(file, func(text string) { said = text }, func(toolStep) {}) {
 		return ""
 	}
 	return said
@@ -153,15 +173,18 @@ type askedTurn struct {
 	began, going        bool // the start is there, and a tool was used
 	reads, other        bool // a command that reads through Bycatch, and anything else
 	listedFirst, edited bool
+	answered, beyond    bool // the person's word on a note was passed on, and something was done that is no part of that
 }
 
-// did takes in the use of a tool: the command of a shell, or "" for any other tool.
-func (t *askedTurn) did(command string, edits bool) {
+// did takes in the use of a tool.
+func (t *askedTurn) did(s toolStep, memory ownMemory) {
 	if !t.going {
-		t.going, t.listedFirst = true, listsHere(command)
+		t.going, t.listedFirst = true, listsHere(s.command)
 	}
-	t.edited = t.edited || edits
-	if readsHere(command) {
+	t.edited = t.edited || s.edits
+	word, work := memory.answers(s)
+	t.answered, t.beyond = t.answered || word, t.beyond || work
+	if readsHere(s.command) {
 		t.reads = true
 	} else {
 		t.other = true
@@ -169,7 +192,7 @@ func (t *askedTurn) did(command string, edits bool) {
 }
 
 func (t *askedTurn) askedHere() bool {
-	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited)
+	return t.began && (t.reads && !t.other || t.listedFirst && !t.edited || t.answered && !t.beyond)
 }
 
 // readsHere reports whether a line of a shell runs a reading command of Bycatch and nothing else that matters.

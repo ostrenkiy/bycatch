@@ -25,7 +25,7 @@ function to(t){while(T<t-1e-6){T+=1/240;
   [net,back].forEach((n,k)=>['ux','uy'].forEach((u,j)=>n[u]=own[k][j]));
   const m=g.createLinearGradient(W*.4,0,W*.62,0);m.addColorStop(0,I.sea);m.addColorStop(.55,'rgba(11,59,60,.7)');m.addColorStop(1,'rgba(11,59,60,0)');g.fillStyle=m;g.fillRect(0,0,W,H);
   g.save();g.translate(64,62);g.scale(1.75,1.75);g.beginPath();g.rect(0,0,64,64);g.clip();g.fillStyle=I.buoy;g.fill(new Path2D('M32 16 48 32 32 48 16 32Z'));g.strokeStyle=I.foam;g.lineWidth=6;g.stroke(new Path2D('M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64'));g.restore();
-  g.fillStyle=I.foam;g.font="800 94px \'Schibsted Grotesk\'";g.letterSpacing='-4px';g.fillText('bycatch',203,144);g.letterSpacing='0px';g.font="400 35px \'Schibsted Grotesk\'";['Your coding agent notices a lot.','Bycatch keeps what matters,','and your backlog clean.'].forEach((t,i)=>g.fillText(t,64,252+i*46));
+  g.fillStyle=I.foam;g.font="800 94px \'Schibsted Grotesk\'";g.letterSpacing='-4px';g.fillText('bycatch',203,144);g.letterSpacing='0px';g.font="400 35px \'Schibsted Grotesk\'";['Your coding agent notices a lot.','Bycatch keeps what matters.'].forEach((t,i)=>g.fillText(t,64,252+i*46));
   // The person's word, without which nothing goes.
   const y=ease((T-6.2)/.2)*(1-ease((T-8.3)/.3));if(y){g.save();g.globalAlpha=y;g.translate(0,(1-y)*8);g.fillStyle=I.foam;g.beginPath();g.roundRect(968,24,284,68,[34,34,8,34]);g.fill();g.fillStyle=I.sea;g.font="800 31px 'Schibsted Grotesk'";g.textAlign='center';g.fillText('Yes to all but 3',1110,69);g.restore()}}
 window.ready=Promise.all(["800 50px \'Schibsted Grotesk\'","400 25px \'Schibsted Grotesk\'"].map(f=>document.fonts.load(f)))

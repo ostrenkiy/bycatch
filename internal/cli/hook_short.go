@@ -37,6 +37,6 @@ func onlyAnswered(file, reply string) bool {
 		return false
 	}
 	quick, tool := false, false
-	read := eachStep(file, func(said string) { quick, tool = onlyAsks(said), false }, func(string, bool) { tool = true })
+	read := eachStep(file, func(said string) { quick, tool = onlyAsks(said), false }, func(toolStep) { tool = true })
 	return read && quick && !tool
 }

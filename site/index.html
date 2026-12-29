@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Bycatch: your agent noticed more than it fixed</title>
-<meta name="description" content="Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean.">
+<meta name="description" content="Your coding agent notices a lot. Bycatch keeps what matters.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="canonical" href="https://bycatch.ai/"><meta property="og:title" content="Your agent noticed more than it fixed"><meta property="og:description" content="Bycatch keeps what matters, and your backlog clean."><meta property="og:type" content="website"><meta property="og:url" content="https://bycatch.ai/"><meta property="og:image" content="https://bycatch.ai/link-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://bycatch.ai/"><meta property="og:title" content="Your agent noticed more than it fixed"><meta property="og:description" content="Bycatch keeps what matters."><meta property="og:type" content="website"><meta property="og:url" content="https://bycatch.ai/"><meta property="og:image" content="https://bycatch.ai/link-preview.png"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b3b3c"><link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -37,6 +37,7 @@ nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-item
 .me{align-self:flex-end;background:light-dark(#e3ece8,#12504f);border-radius:16px 16px 4px 16px;padding:10px 18px;max-width:85%}.me p,.it>:last-child{margin:0}.it b.m{color:light-dark(#d9480f,var(--buoy))}.it b.k{color:light-dark(var(--weed),var(--kelp))}
 .reply{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px;align-items:center}.reply span{flex-basis:100%;font-size:16px;color:var(--soft)}
 #chat button.full,#clean button.full{background:light-dark(#0b3b3c,#eaf3ef);color:light-dark(#eaf3ef,#0b3b3c);border-color:transparent}
+#four{background:var(--sea)}#four>p{color:var(--mist)}#four dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(32px,4vw,56px) clamp(28px,5vw,80px);margin:48px 0}#four dt{background:var(--foam);color:var(--sea);border-radius:18px 18px 18px 4px;padding:12px 22px 14px;width:fit-content;max-width:100%;font-size:clamp(22px,2.3vw,30px);line-height:1.2;letter-spacing:-.02em;font-weight:800}#four dd{margin:14px 0 0;max-width:34em}
 #homes{background:var(--sea)}.rows{margin-top:48px;border-top:2px solid #ffffff24}.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,1.1fr) minmax(0,1.25fr);align-items:center;gap:24px;padding:22px 0;border-bottom:2px solid #ffffff24;font-size:clamp(23px,2.9vw,38px);line-height:1.12;letter-spacing:-.02em;font-weight:800}.row small{display:block;font-size:16px;line-height:1.4;letter-spacing:0;font-weight:400;color:var(--mist);margin-top:6px}
 .cord{height:4px;background:var(--foam);position:relative;border-radius:2px}.cord::after{content:'';position:absolute;width:24px;height:24px;background:var(--c,var(--kelp));transform:rotate(45deg);top:-10px;left:var(--at,82%)}.row:hover .cord::after{left:var(--to,92%)}.cord::after{transition:left .5s cubic-bezier(.3,1.4,.5,1)}
 #guide{background:var(--bg);color:var(--ink)}#guide p{color:var(--soft)}.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(28px,4vw,56px);margin-top:44px}.steps h3{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px}.steps .cmd{width:100%}.steps .os{margin:0 0 -8px;font-size:16px}.start{max-width:520px}.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(32px,5vw,80px);align-items:center}
@@ -44,17 +45,26 @@ nav{position:relative;padding:26px 0;width:100%;display:flex;gap:28px;align-item
 #get{position:relative;background:linear-gradient(var(--deep),#0b3b3c);overflow:hidden;padding-bottom:clamp(300px,34vw,460px)}#get canvas{position:absolute;left:0;bottom:0;width:100%;max-width:none;height:clamp(260px,32vw,430px)}
 #get .two{align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#get h3{font-size:18px;margin:0 0 2px;font-weight:600}#get .cmd{background:#ffffff10;width:100%;margin:6px 0 24px}
 footer{padding-block:28px;background:var(--deep);font-size:15px;color:var(--mist)}footer div{display:flex;gap:8px 32px;flex-wrap:wrap}
-@media(max-width:900px){.desk,.two,#get .two,.three,.steps{grid-template-columns:minmax(0,1fr)}.pit{min-height:210px;order:-1;position:sticky;top:0;z-index:1}.talk{min-height:0}}
+@media(max-width:900px){.desk,.two,#get .two,.three,.steps,#four dl{grid-template-columns:minmax(0,1fr)}.pit{min-height:210px;order:-1;position:sticky;top:0;z-index:1}.talk{min-height:0}}
 @media(max-width:900px){#hero{min-height:max(780px,min(100svh,960px))}.under{grid-template-columns:minmax(0,1fr)}}@media(max-width:700px){nav a:not(.logo):not(:last-child){display:none}.row{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px}.row .cord{display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cord::after{transition:none}}
 </style></head><body>
 
 <section id="hero"><canvas id="sea" role="img" aria-label="A net in deep water. Small things sink into it, turn orange where they are caught, and the cords bend under them. Some then go home, and some fall through as empty outlines."></canvas>
-<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#chat">In the chat</a><a href="#clean">Clean-up</a><a href="#homes">Where things go</a><a href="#guide">Install</a></nav>
-<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Your coding agent notices a lot. Bycatch keeps what matters, and your backlog clean. It has the catch sorted before anything is filed, and nothing leaves your list without your yes.</p>
+<nav><a class="logo" href="#hero"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 16 48 32 32 48 16 32Z" fill="#ff6b35"/><path d="M0 48 48 0M16 64 64 16M16 0 64 48M0 16 48 64" stroke="#eaf3ef" stroke-width="6"/></svg>bycatch</a><a href="#four">Four sentences</a><a href="#chat">In the chat</a><a href="#clean">Clean-up</a><a href="#homes">Where things go</a><a href="#guide">Install</a></nav>
+<div class="say"><h1>Your agent noticed more than it fixed</h1><div class="under"><p>Your coding agent notices a lot. Bycatch keeps what matters. You need four sentences for it, in the chat you already use.</p>
 <div class="start"><div class="cmd"><code data-install>curl -fsSL https://raw.githubusercontent.com/ostrenkiy/homebrew-tap/main/install.sh | sh</code><button data-copy>Copy</button></div><p class="small"><span data-for>For macOS and Linux. <a href="#guide">On Windows</a></span> it is another line. Free, for Claude Code and Codex.</p></div></div><p class="small" style="margin:18px 0 0">Pull the net with your pointer, or click to drop something in.</p></div></section>
 
-<section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it asks you about it once. Send the answer and watch the net.</p>
+<section id="four"><h2>Four sentences are all you need</h2><p>Say them to Claude Code or Codex, in your own words and your own language. There is no app to open and no command to learn.</p>
+<dl>
+<div><dt>For later: let people pay by invoice</dt><dd>It goes onto your task list, with your reason. If the list is not on your computer, or if you want it so, your agent asks for a yes first.</dd></div>
+<div><dt>What now?</dt><dd>Your agent says what waits for you, and what comes first.</dd></div>
+<div><dt>Look back at my chats</dt><dd>It finds what came up in the last 30 days and was never done. You say what to keep.</dd></div>
+<div><dt>Clean up my list</dt><dd>It proposes what can go. Only what gets your yes happens.</dd></div>
+</dl>
+<p>In between, your agent notes by itself what you decide, and a fault only if it hits the people who use your project. It closes a task without asking only if that task is finished, there twice or something you decided against. Then it tells you.</p></section>
+
+<section id="chat"><h2>You answer in the chat, in your own words</h2><p>Your agent fixes what you asked for. What else it noticed is in the net, and it asks you about it once. Only a fault that hits your users comes back, until you answer. Send the answer and watch the net.</p>
 <div class="desk"><div class="talk" id="talk" aria-live="polite"><div class="me"><p>Login crashes when somebody types a name that does not exist. Fix it.</p></div><div class="it">
 <p>I fixed the login crash in <code>login.py</code>. A name that doesn’t exist now returns <code>None</code>, so the shop prints “Wrong name or password.”, the same as for a wrong password. I checked this by calling <code>login</code> with an unknown name. The change isn’t committed.</p>
 <p>While reading the code I found three other problems. I didn’t change them.</p>

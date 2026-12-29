@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 )
@@ -11,8 +12,14 @@ import (
 type codexStep struct {
 	command string // of a shell, else ""
 	edits   bool
+	helper  bool // another agent was sent off
 	ran     bool // it is there because it ran, and not because the agent asked for it
 	skill   bool // it only opened a skill, which counts as no work
+}
+
+// tool is the step as the other parts read it.
+func (s codexStep) tool() toolStep {
+	return toolStep{command: s.command, edits: s.edits, shell: s.command != "", powershell: runtime.GOOS == "windows", helper: s.helper}
 }
 
 // codexSteps gives the steps of a record to did. Newer versions of Codex write down twice what an agent does: the
@@ -20,17 +27,19 @@ type codexStep struct {
 // that changed. So the first is held back until the turn is over, and what ran replaces it.
 type codexSteps struct {
 	held []codexStep
-	did  func(command string, edits bool)
+	did  func(toolStep)
 }
 
 func (c *codexSteps) take(steps []codexStep) {
 	for _, s := range steps {
 		switch {
+		case s.helper:
+			c.did(s.tool()) // what ran beside it does not replace it
 		case s.ran && s.skill:
 			c.held = nil
 		case s.ran:
 			c.held = nil
-			c.did(s.command, s.edits)
+			c.did(s.tool())
 		case !s.skill:
 			c.held = append(c.held, s)
 		}
@@ -40,7 +49,7 @@ func (c *codexSteps) take(steps []codexStep) {
 // over is the end of a turn. What is still held back stands in a version that does not write down what ran.
 func (c *codexSteps) over() {
 	for _, s := range c.held {
-		c.did(s.command, s.edits)
+		c.did(s.tool())
 	}
 	c.held = nil
 }
@@ -78,7 +87,7 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 	}
 	ran := false
 	step := func(command string, edits bool) {
-		steps = append(steps, codexStep{command, edits || strings.Contains(command, "apply_patch"), ran, codexSkill.MatchString(strings.TrimSpace(command))})
+		steps = append(steps, codexStep{command: command, edits: edits || strings.Contains(command, "apply_patch"), ran: ran, skill: codexSkill.MatchString(strings.TrimSpace(command))})
 	}
 	switch p.Type {
 	case "user_message":
@@ -100,6 +109,9 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 		if p.Name == "update_plan" || p.Name == "write_stdin" || p.Name == "wait" {
 			return false, "", nil // nothing new is done with these
 		}
+		if p.Name == "spawn_agent" {
+			return false, "", []codexStep{{helper: true}}
+		}
 		var in struct {
 			Cmd     json.RawMessage `json:"cmd"`
 			Command json.RawMessage `json:"command"`
@@ -114,6 +126,9 @@ func codexLine(payload json.RawMessage) (asks bool, said string, steps []codexSt
 	case "custom_tool_call":
 		found := codexCommand.FindAllStringSubmatch(p.Input, -1)
 		edits := p.Name == "apply_patch" || strings.Contains(p.Input, "apply_patch")
+		if strings.Contains(p.Input, "spawn_agent") {
+			steps = append(steps, codexStep{helper: true})
+		}
 		if len(found) == 0 || edits {
 			step("", edits)
 		}

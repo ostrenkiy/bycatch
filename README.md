@@ -41,6 +41,17 @@ and asks where it should work: only in projects you pick, and silent in all othe
 It reads your chats of the last 30 days about one project, checks what it finds against the code, and shows at most ten things that
 came up and were never done. You say which to keep. Nothing is read before you choose the project.
 
+## Four sentences
+
+Say them to your agent, in your own words. There is no command to learn.
+
+| You say | What happens |
+| --- | --- |
+| **For later: let people pay by invoice** | It goes onto your task list, with your reason. If the list is not on your computer, or if you want it so, your agent asks for a yes first. |
+| **What now?** | Your agent says what waits for you, and what comes first. |
+| **Look back at my chats** | It finds what came up in the last 30 days and was never done. You say what to keep. |
+| **Clean up my list** | It proposes what can go. Only what gets your yes happens. |
+
 ## What it looks like
 
 While it works, the agent notes what it will not finish:
@@ -80,7 +91,10 @@ Bycatch leftovers · 1 unsorted · 0 waiting for a person
 ```
 
 Once in a session, and again when it goes on for hours, the agent is also asked what it only told you, such
-as an idea in a reply or on a page. That then waits in Bycatch for your yes or no, with the agent's advice.
+as an idea in a reply or on a page. A wish of yours goes onto your list. The rest waits in Bycatch for your yes or no, with the agent's advice.
+It is offered to you once. Only a fault that hits somebody who uses your project comes back on a later day, until you answer.
+
+Before a session changes something, it checks a few old tasks near its work, so that finished ones leave the list.
 
 You do not have to type any of this. You see the results where you look anyway: in your tracker, in your
 documents, or as a question in the chat.
@@ -122,16 +136,15 @@ Every item has a kind, and every kind has a **home** that a person chose:
 
 | Kind | What it is | What suits it |
 | --- | --- | --- |
-| task | work someone should do; it also needs `--done-when` | a tracker, where the work closes it |
-| idea | something that might be worth doing | a tracker or a wiki |
+| task | work someone should do, and whatever you want, for some day too; it also needs `--done-when` | a tracker, where the work closes it |
+| idea | something that might be worth doing, and that nobody asked for | the list of the tasks, or a place that you name |
 | decision, fact | what was chosen and why; how something is | files beside the code, or a wiki |
 | question | only a person can settle it | it stays in the inbox until they answer |
 | rule, procedure, plan | for every session; for a recurring job; for one change | the instruction file, a skill, the change |
 
 Your agent asks where when the first one comes up, for this project or for all of yours. `bycatch setup --tasks HOME`
 says it before. `bycatch init` asks it for one repository and writes the answer into files that a team
-shares; it also looks at what the project uses already (its Git remote, its files of decisions, the connectors
-named in its settings) and advises a home for each kind. Nothing is chosen silently. A home is one of these:
+shares. Until you have answered, notes wait in the inbox. A home is one of these:
 
 - **Any tool your agent can reach**, such as GitHub Issues, Linear, Jira, GitLab, Notion or Confluence:
   `--tasks github`, or `--tasks "Linear, team Web"`. The agent creates the item with its own connector or command, and
@@ -143,8 +156,7 @@ named in its settings) and advises a home for each kind. Nothing is chosen silen
 agent prepares such items and asks you. You answer in the chat, for one or for all of them, and only what got your yes
 is filed. In a repository with files of its own, `bycatch init --ask-first task,idea` switches this on.
 
-`--home KIND=HOME` chooses for one kind. What makes a home fit is in
-[docs/DESIGN.md](docs/DESIGN.md#what-makes-a-home-fit).
+`--home KIND=HOME` chooses for one kind.
 
 ## Install
 
