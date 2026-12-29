@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ostrenkiy/bycatch/internal/api"
@@ -36,6 +37,13 @@ func hookBelow(c *Context, dir string) (found []*project.Config, asked []string)
 		may, err := project.MayUseBelow(cfg)
 		switch {
 		case err == nil && may:
+			// Two copies of one repository, or its old and its new name, have one inbox. Each would
+			// name the same notes, and more than one repository gets only a short list.
+			if !cfg.Off() && slices.ContainsFunc(found, func(one *project.Config) bool {
+				return !one.Off() && one.Project == cfg.Project && one.Server == cfg.Server && hasRules(one) == hasRules(cfg)
+			}) {
+				continue
+			}
 			found = append(found, cfg)
 		case refused(err) && hasRules(cfg) && !cfg.Off():
 			asked = append(asked, "In "+belowName(cfg)+", below this directory: "+leftUnavailable(err, heldNotes(cfg)))
